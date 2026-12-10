@@ -8,7 +8,7 @@ from .config import INDEX_QUEUE_NAME, QUEUE_NAME, settings
 from .db import engine
 from .schema import assert_schema_current
 from .recovery import recover_orphaned_jobs
-from .worker import enqueue_missing_entities, enqueue_missing_indexes, mark_interrupted_job
+from .worker import enqueue_missing_entities, enqueue_missing_indexes, enqueue_missing_relations, mark_interrupted_job
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +48,13 @@ def catch_up() -> None:
             logger.info("Queued %d video(s) for entity extraction", queued)
     except Exception:
         logger.warning("Unable to queue the entity catch-up", exc_info=True)
+    try:
+        # Related videos (feuille de route n° 4, phase 2): videos never linked, or by an older scoring.
+        queued = enqueue_missing_relations()
+        if queued:
+            logger.info("Queued %d video(s) for the related videos", queued)
+    except Exception:
+        logger.warning("Unable to queue the related videos catch-up", exc_info=True)
     try:
         # Reference corpus (n°4): changed prompts or models start a new run.
         if quality.maybe_schedule("auto"):

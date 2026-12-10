@@ -587,3 +587,40 @@ class VideoIndex(Base):
     passages: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    # Normalized mean of the passages' embeddings: what the video is about, for the related videos.
+    centroid: Mapped[list[float] | None] = mapped_column(Vector(), nullable=True)
+
+
+class VideoLink(Base):
+    """Two related videos (feuille de route n° 4, phase 2): stored both ways, the best ones per video.
+
+    `shared`: JSON list of the shared entity ids, most telling first (names are read at display time).
+    """
+
+    __tablename__ = "video_links"
+
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE", name="fk_video_links_video_id"), primary_key=True
+    )
+    other_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE", name="fk_video_links_other_id"), primary_key=True, index=True
+    )
+    score: Mapped[float] = mapped_column(Float)
+    entity_score: Mapped[float] = mapped_column(Float)
+    topic_score: Mapped[float] = mapped_column(Float)
+    same_series: Mapped[bool] = mapped_column(Boolean, default=False)
+    shared: Mapped[str] = mapped_column(Text, default="[]")
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class VideoRelationState(Base):
+    """When a video's links were computed, and by which version of the scoring (catch-up after a change)."""
+
+    __tablename__ = "video_relation_states"
+
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE", name="fk_video_relation_states_video_id"), primary_key=True
+    )
+    version: Mapped[int] = mapped_column(Integer)
+    links: Mapped[int] = mapped_column(Integer, default=0)
+    computed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

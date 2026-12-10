@@ -241,7 +241,7 @@ Elle vient de l'étude de **Recall** (recall.it, anciennement getrecall.ai), dé
 | Phase | Statut |
 |---|---|
 | 1 — « Envoyer à Sténo » depuis le navigateur | livrée (2026-10-03, `docs/specs/envoyer-a-steno.md`) |
-| 2 — Relier les contenus (vidéos liées, connexions, graphe) | à faire |
+| 2 — Relier les contenus (vidéos liées, connexions, graphe) | en cours : lot A livré le 2026-12-10 (vidéos liées, onglet « Connexions », entités cliquables, `docs/specs/relier-contenus.md`) ; critère « 4 sur 5 pertinentes sur 30 vidéos » encore ouvert ; restent le graphe, les notes, la fiche d'entité complète, « Chercher plus de connexions », les étiquettes suggérées |
 | 3 — Réviser (quiz et révision espacée) | à faire |
 | 4 — Articles et PDF | à faire, à confirmer après la phase 2 |
 | 5 — Lire et demander mieux | à faire |

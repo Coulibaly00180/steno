@@ -40,6 +40,15 @@ def offline_embeddings(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_relate_jobs(monkeypatch):
+    """Related videos (feuille de route n° 4, phase 2): RELATE jobs are recorded instead of using Redis."""
+    queued = []
+    monkeypatch.setattr(worker, "enqueue_relate_job", queued.append)
+    monkeypatch.setattr(main, "enqueue_relate_job", queued.append)
+    return queued
+
+
+@pytest.fixture(autouse=True)
 def no_entity_jobs(monkeypatch):
     """Entity extraction (n°16) is queued after many actions: tests record it instead of using Redis."""
     queued = []

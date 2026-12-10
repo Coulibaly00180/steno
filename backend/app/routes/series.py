@@ -9,7 +9,7 @@ from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
-from .. import series
+from .. import series, worker
 from ..db import SessionLocal
 from ..main import ERROR_CHAT_UNAVAILABLE, _video_or_404
 from ..models import ActionItem, MeetingSeries, Video, utcnow
@@ -45,13 +45,22 @@ def _meeting_out(video: Video) -> dict:
     }
 
 
-def _assign(db, video_ids: list[str], series_id: str | None) -> int:
+def _assign(db, video_ids: list[str], series_id: str | None) -> list[str]:
+    """Put the videos in the series (or out of any); returns those that changed."""
     videos = list(db.scalars(select(Video).where(Video.id.in_(video_ids)))) if video_ids else []
+    changed = []
     for video in videos:
         if video.series_id != series_id:
             video.series_id = series_id
             video.series_changes = None
-    return len(videos)
+            changed.append(video.id)
+    return changed
+
+
+def _relink(video_ids: list[str]) -> None:
+    """« Même série » counts in the related videos (feuille de route n° 4, phase 2): computed again, after the commit."""
+    for video_id in video_ids:
+        worker.enqueue_relate_job(video_id)
 
 
 @router.get("/series")
@@ -88,9 +97,11 @@ def create_series(payload: SeriesIn):
         found = MeetingSeries(id=str(uuid.uuid4()), name=payload.name)
         db.add(found)
         _commit_series(db)
-        _assign(db, payload.video_ids, found.id)
+        changed = _assign(db, payload.video_ids, found.id)
         db.commit()
-        return {"id": found.id, "name": found.name}
+        out = {"id": found.id, "name": found.name}
+    _relink(changed)
+    return out
 
 
 @router.patch("/series/{series_id}")
@@ -107,9 +118,10 @@ def delete_series(series_id: str):
     """The series goes; its meetings stay in the library."""
     with SessionLocal() as db:
         found = _series_or_404(db, series_id)
-        _assign(db, list(db.scalars(select(Video.id).where(Video.series_id == series_id))), None)
+        changed = _assign(db, list(db.scalars(select(Video.id).where(Video.series_id == series_id))), None)
         db.delete(found)
         db.commit()
+    _relink(changed)
     return {"deleted": True}
 
 
@@ -159,8 +171,9 @@ def set_video_series(video_id: str, payload: VideoSeriesIn):
         _video_or_404(db, video_id)
         if payload.series_id is not None:
             _series_or_404(db, payload.series_id)
-        _assign(db, [video_id], payload.series_id)
+        changed = _assign(db, [video_id], payload.series_id)
         db.commit()
+    _relink(changed)
     return video_series(video_id)
 
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { Fragment } from "react";
+import EntityText from "./EntityText";
+import type { EntityMatcher } from "../lib/entityLinks";
 
 // "[01:02:03]", "[02:03]" or a bare "01:02:03". A bare "14:30" is left alone:
 // in a meeting summary it is usually a time of day, not a position in the video.
@@ -11,14 +13,15 @@ const BOLD = /\*\*([^*\n]+?)\*\*/g;
 const BOLD_TIMESTAMP = /\*\*(\[[\d:]+\])\*\*/g;
 
 /** Chat answers use Markdown bold; the rest of their Markdown reads fine as text. */
-export function InlineBold({ text }: { text: string }) {
+export function InlineBold({ text, entities }: { text: string; entities?: EntityMatcher | null }) {
   const parts: React.ReactNode[] = [];
   let cursor = 0;
   for (const match of text.matchAll(BOLD)) {
-    parts.push(text.slice(cursor, match.index), <strong key={match.index}>{match[1]}</strong>);
+    parts.push(<EntityText key={`t${cursor}`} text={text.slice(cursor, match.index)} matcher={entities} />,
+      <strong key={match.index}><EntityText text={match[1]} matcher={entities} /></strong>);
     cursor = match.index! + match[0].length;
   }
-  parts.push(text.slice(cursor));
+  parts.push(<EntityText key={`t${cursor}`} text={text.slice(cursor)} matcher={entities} />);
   return <>{parts}</>;
 }
 
@@ -29,9 +32,13 @@ export function clockToSeconds(clock: string): number | null {
 }
 
 /** Text in which video positions become buttons that seek the player (n°2). */
-export default function TimestampText({ text: raw, duration, onSeek }: { text: string; duration: number; onSeek?: (seconds: number) => void }) {
+export default function TimestampText({ text: raw, duration, onSeek, entities }: {
+  text: string; duration: number; onSeek?: (seconds: number) => void;
+  /** People, organisations and places of the video, linked to their page (feuille de route n° 4, phase 2). */
+  entities?: EntityMatcher | null;
+}) {
   const text = raw.replace(BOLD_TIMESTAMP, "$1");
-  if (!onSeek) return <InlineBold text={text} />;
+  if (!onSeek) return <InlineBold text={text} entities={entities} />;
   const parts: (string | { label: string; seconds: number })[] = [];
   let cursor = 0;
   for (const match of text.matchAll(TIMESTAMP)) {
@@ -44,6 +51,6 @@ export default function TimestampText({ text: raw, duration, onSeek }: { text: s
   }
   parts.push(text.slice(cursor));
   return <>{parts.map((part, index) => typeof part === "string"
-    ? <Fragment key={index}><InlineBold text={part} /></Fragment>
+    ? <Fragment key={index}><InlineBold text={part} entities={entities} /></Fragment>
     : <button type="button" key={index} className="timestamp-link mono" onClick={() => onSeek(part.seconds)} title="Aller à ce moment de la vidéo">{part.label}</button>)}</>;
 }

@@ -112,7 +112,17 @@ def write_index(db: Session, video_id: str, drafts: list[PassageDraft], vectors:
     state.passages = len(drafts)
     state.error = None
     state.updated_at = datetime.now(timezone.utc)
+    state.centroid = centroid(vectors)
     db.merge(state)
+
+
+def centroid(vectors: list[list[float]]) -> list[float] | None:
+    """The normalized mean of the passages' embeddings: what the whole video is about (related videos)."""
+    if not len(vectors):
+        return None
+    mean = np.mean(np.asarray(vectors, dtype=np.float32), axis=0)
+    norm = float(np.linalg.norm(mean))
+    return (mean / norm).tolist() if norm else None
 
 
 def record_index_failure(db: Session, video_id: str, source_hash: str, error: str) -> None:
