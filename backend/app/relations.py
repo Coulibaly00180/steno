@@ -29,15 +29,15 @@ from .models import Entity, EntityMention, Passage, Video, VideoIndex, VideoLink
 logger = logging.getLogger(__name__)
 
 # Raise when the scoring changes: every video's links are computed again.
-VERSION = 1
+VERSION = 2
 LINKED_KINDS = ("person", "organization", "place")
 MAX_LINKS = 20
-MIN_SCORE = 0.12
+MIN_SCORE = 0.08
 FREQUENT_SHARE = 0.5
 FREQUENT_MIN_VIDEOS = 10
-# Weights of the final score: starting values, to be calibrated on an evaluation library of 30 videos
-# or more (exit criterion still open, docs/specs/relier-contenus.md).
-ENTITY_WEIGHT, TOPIC_WEIGHT, SERIES_WEIGHT = 0.5, 0.4, 0.1
+# Weights of the final score and MIN_SCORE: calibrated on the evaluation library of 30 recordings
+# (backend/bench/relations, docs/specs/relier-contenus.md): the threshold matters, the weights hardly.
+ENTITY_WEIGHT, TOPIC_WEIGHT, SERIES_WEIGHT = 0.4, 0.5, 0.1
 # A video's usual closeness to the others; below 5 others, this default.
 DEFAULT_TOPIC_BASELINE = 0.5
 TOPIC_REASON_MIN = 0.35
