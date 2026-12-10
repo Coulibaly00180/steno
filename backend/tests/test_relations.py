@@ -81,9 +81,11 @@ def test_links_are_ranked_filtered_and_bounded(monkeypatch):
     links = relations.compute_links("a", entity_sets, {}, series, {1: 2.0, 2: 1.0})
     assert [link.other_id for link in links] == ["b", "c"]
     assert links[0].shared == (1, 2) and links[0].score > links[1].score
-    # Same series alone (0.1) stays under the minimum: no link to "d" nor "e".
+    # Same series alone (0.1) clears the minimum (0.08): the user grouped those meetings. Nothing shared: no link to "e".
     monkeypatch.setattr(relations, "MAX_LINKS", 20)
-    assert {link.other_id for link in relations.compute_links("a", entity_sets, {}, series, {1: 2.0, 2: 1.0})} == {"b", "c"}
+    links = relations.compute_links("a", entity_sets, {}, series, {1: 2.0, 2: 1.0})
+    assert {link.other_id for link in links} == {"b", "c", "d"}
+    assert next(link for link in links if link.other_id == "d").same_series
 
 
 # --- database ------------------------------------------------------------------------------------
