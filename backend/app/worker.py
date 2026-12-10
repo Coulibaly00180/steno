@@ -38,7 +38,7 @@ from .storage import StorageError, can_compact, compact_to_audio, delete_media
 from .gpu_slot import transcription_slot
 from .transcription import StallWatchdog, transcribe_windows
 from .utils import ffprobe_duration, split_text, timestamp
-from . import actions, ai_models, clips, entities, sides, stage_times, url_import
+from . import actions, ai_models, clips, entities, relations, sides, stage_times, url_import
 
 _whisper_model = None
 
@@ -68,6 +68,7 @@ ERROR_DIARIZATION_FAILED = "Échec de l'identification des intervenants"
 ERROR_SIDES_SOURCE_MISSING = "L'enregistrement d'origine, nécessaire pour séparer votre micro de l'autre côté, a été supprimé"
 ERROR_COMPACT_FAILED = "Échec de la conversion en audio seul"
 ERROR_ENTITIES_FAILED = "Échec du relevé des personnes, organisations et dates"
+ERROR_RELATE_FAILED = "Échec de la recherche des vidéos liées"
 NO_SPEECH_SUMMARY = "Aucun contenu parlé détecté."
 # Room kept in the context window for the final prompt's own instructions.
 FINAL_PROMPT_OVERHEAD_TOKENS = 1024
@@ -644,6 +645,7 @@ def index_video(video_id: str, on_progress=None, job_id: str | None = None) -> i
             return 0
         write_index(db, video_id, drafts, vectors, source_hash)
         db.commit()
+    refresh_relations(video_id)
     return len(drafts)
 
 
@@ -904,7 +906,58 @@ def extract_video_entities(video_id: str, on_progress=None, job_id: str | None =
             return 0
         count = entities.write(db, video_id, found, source_hash)
         db.commit()
+    refresh_relations(video_id)
     return count
+
+
+def refresh_relations(video_id: str) -> int:
+    """The video's related videos, computed again (feuille de route n° 4, phase 2): never fails the job that calls it."""
+    try:
+        with SessionLocal() as db:
+            count = relations.refresh(db, video_id)
+            db.commit()
+        return count
+    except Exception:
+        logger.warning("Unable to compute the related videos of %s", video_id, exc_info=True)
+        return 0
+
+
+def enqueue_relate_job(video_id: str) -> str | None:
+    """Queue a RELATE job (catch-up of the related videos) unless one is already waiting."""
+    return _enqueue_background(video_id, "RELATE", "app.worker.run_relate")
+
+
+def enqueue_missing_relations() -> int:
+    """Catch-up: processed videos whose links were never computed, or by an older scoring (relations.VERSION)."""
+    waiting = _waiting("RELATE")
+    with SessionLocal() as db:
+        video_ids = [v for v in relations.stale_video_ids(db) if v not in waiting]
+    return sum(1 for video_id in video_ids if enqueue_relate_job(video_id))
+
+
+def run_relate(job_id: str) -> None:
+    """RELATE job: a video's related videos (no model call: a few database reads)."""
+    if not _claim(job_id):
+        return
+    try:
+        with SessionLocal() as db:
+            job = db.get(ProcessingJob, job_id)
+            video_id = job.video_id if job else None
+        if video_id is None:
+            raise PipelineError(ERROR_JOB_NOT_FOUND)
+        set_job(job_id, stage="RELATING", progress=10)
+        with SessionLocal() as db:
+            relations.refresh(db, video_id)
+            db.commit()
+        set_job(job_id, stage="COMPLETED", status="COMPLETED", progress=100)
+    except JobCancelled:
+        logger.info("Relate job %s cancelled", job_id)
+    except Exception:
+        logger.exception("Relate job %s failed", job_id)
+        try:
+            set_job(job_id, stage="FAILED", status="FAILED", error=ERROR_RELATE_FAILED)
+        except JobCancelled:
+            pass
 
 
 def run_entities(job_id: str) -> None:

@@ -43,7 +43,7 @@ from .analysis_options import (
     split_stored_terms,
     whisper_terms,
 )
-from . import ai_models, app_settings, auth, backups, entities, ollama_catalog, portable, quality, sides, url_import, watch_folder
+from . import ai_models, app_settings, auth, backups, entities, ollama_catalog, portable, quality, relations, sides, url_import, watch_folder
 from .config import QUEUE_NAME, settings
 from .learning import corrections_between, record_corrections, replacement_pair
 from .learning import dismiss as dismiss_suggestion
@@ -89,6 +89,8 @@ from .models import (
     VideoChatMessage,
     VideoEntityState,
     VideoIndex,
+    VideoLink,
+    VideoRelationState,
     utcnow,
     video_tags,
 )
@@ -145,7 +147,7 @@ from .schemas import (
 )
 from .status import BENCHMARK_KEY, BENCHMARK_QUEUE, GPU_KEY, system_status
 from .utils import ffprobe_duration, timestamp
-from .worker import DEFAULT_TEMPLATE, enqueue_entities_job, enqueue_index_job, mark_entities_stale
+from .worker import DEFAULT_TEMPLATE, enqueue_entities_job, enqueue_index_job, enqueue_relate_job, mark_entities_stale
 
 logger = logging.getLogger(__name__)
 UPLOAD_CHUNK_SIZE = 1024 * 1024
@@ -160,7 +162,7 @@ LIBRARY_MAX_VIDEOS = 500
 LIBRARY_PAGE_SIZE = 100
 LIBRARY_PAGE_MAX = 500
 # Background jobs (semantic index, entities) and clips: never "the video's job" in the interface.
-BACKGROUND_KINDS = ("INDEX", "ENTITIES", "CLIP")
+BACKGROUND_KINDS = ("INDEX", "ENTITIES", "RELATE", "CLIP")
 CUSTOM_PROMPT_MAX_CHARS = 2000
 DEFAULT_TEMPLATE_NAME = "Compte-rendu de réunion"
 TERMINAL_JOB_STATUSES = ("COMPLETED", "FAILED", "CANCELLED")
@@ -2577,12 +2579,19 @@ def update_entity(entity_id: int, payload: EntityUpdateIn):
         entity = _entity_or_404(db, entity_id)
         if payload.name is not None:
             entity.name = payload.name
+        relink: list[str] = []
         if payload.hidden is not None:
+            if payload.hidden != entity.hidden:
+                # Hidden or shown again: the related videos of every video naming it change.
+                relink = list(db.scalars(select(EntityMention.video_id).where(EntityMention.entity_id == entity_id).distinct()))
             entity.hidden = payload.hidden
             if not payload.hidden:
                 entity.merged_into = None
         db.commit()
-        return _entity_out(entity)
+        out = _entity_out(entity)
+    for video_id in relink:
+        enqueue_relate_job(video_id)
+    return out
 
 
 @app.post("/entities/{entity_id}/merge")
@@ -2597,7 +2606,12 @@ def merge_entity(entity_id: int, payload: EntityMergeIn):
             raise HTTPException(409, "Cette fiche a elle-même été fusionnée")
         entities.merge(db, source, target)
         db.commit()
-        return _entity_out(target)
+        out = _entity_out(target)
+        # One entity instead of two: the videos naming it may now share it (related videos).
+        relink = list(db.scalars(select(EntityMention.video_id).where(EntityMention.entity_id == target.id).distinct()))
+    for video_id in relink:
+        enqueue_relate_job(video_id)
+    return out
 
 
 @app.get("/videos/{video_id}/entities")
@@ -2612,10 +2626,43 @@ def video_entities(video_id: str):
             .group_by(Entity.id)
             .order_by(Entity.kind, func.min(EntityMention.start_seconds))
         ).all()
+        # How many videos name each of them (the Connections tab, feuille de route n° 4, phase 2).
+        ids = [entity.id for entity, _, _ in rows]
+        spread = dict(db.execute(
+            select(EntityMention.entity_id, func.count(func.distinct(EntityMention.video_id)))
+            .where(EntityMention.entity_id.in_(ids)).group_by(EntityMention.entity_id)
+        ).all()) if ids else {}
         state = db.get(VideoEntityState, video_id)
         return {
             "status": state.status if state else None,
-            "entities": [{**_entity_out(entity, 1, count), "first_seconds": first} for entity, count, first in rows],
+            "entities": [{**_entity_out(entity, spread.get(entity.id, 1), count), "first_seconds": first} for entity, count, first in rows],
+        }
+
+
+@app.get("/videos/{video_id}/related")
+def related_videos(video_id: str, limit: int = Query(5, ge=1, le=20)):
+    """The videos closest to this one, and why: same people, same topic, same series (feuille de route n° 4, phase 2)."""
+    with SessionLocal() as db:
+        _video_or_404(db, video_id)
+        rows = db.execute(
+            select(VideoLink, Video)
+            .join(Video, Video.id == VideoLink.other_id)
+            .where(VideoLink.video_id == video_id)
+            .order_by(VideoLink.score.desc(), VideoLink.other_id)
+            .limit(limit)
+        ).all()
+        shared_ids = {entity_id for link, _ in rows for entity_id in json.loads(link.shared or "[]")}
+        names = {
+            entity.id: (entity.kind, entity.name)
+            for entity in db.scalars(select(Entity).where(Entity.id.in_(shared_ids), Entity.hidden.is_(False)))
+        } if shared_ids else {}
+        state = db.get(VideoRelationState, video_id)
+        return {
+            "computed": state is not None,
+            "videos": [{
+                "video_id": video.id, "title": video.original_filename, "created_at": video.created_at,
+                "duration_seconds": video.duration_seconds, "score": link.score, "reasons": relations.reasons(link, names),
+            } for link, video in rows],
         }
 
 

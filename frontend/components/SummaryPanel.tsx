@@ -5,6 +5,7 @@ import { api, formatDuration } from "../lib/api";
 import { CUSTOM_PROMPT_MAX_CHARS, summaryLengthLabels, summaryLengths, wordBudget, type SummaryLength } from "../lib/analysis";
 import { Icon } from "./Icons";
 import TimestampText from "./TimestampText";
+import type { EntityMatcher } from "../lib/entityLinks";
 
 export type Summary = { id: string; content_markdown: string; model: string; language?: string; template_id?: string | null; template_name?: string | null; summary_length?: string | null; created_at: string; edited_at?: string | null };
 type Template = { id: string; name: string; is_default: boolean };
@@ -20,7 +21,8 @@ function versionLabel(summary: Summary) {
   return [date, length, summary.template_name || (summary.template_id ? "template supprimé" : "")].filter(Boolean).join(" · ");
 }
 
-export default function SummaryPanel({ videoId, summaries, duration, busy, outdated, onSeek, onChanged, onJobStarted }: {
+export default function SummaryPanel({ videoId, summaries, duration, busy, outdated, onSeek, onChanged, onJobStarted, entities }: {
+  entities?: EntityMatcher | null;
   videoId: string;
   summaries: Summary[];
   duration: number;
@@ -84,7 +86,7 @@ export default function SummaryPanel({ videoId, summaries, duration, busy, outda
         ? <div className="content-panel summary-content with-sources">{summary.content_markdown.split("\n").map((line, index) => {
           const source = byLine.get(index);
           return <div className={`summary-line${source && !source.supported ? " unsupported" : ""}`} key={index}>
-            <span className="summary-line-text">{line ? <TimestampText text={line} duration={duration} onSeek={onSeek} /> : "\u00a0"}</span>
+            <span className="summary-line-text">{line ? <TimestampText text={line} duration={duration} onSeek={onSeek} entities={entities} /> : "\u00a0"}</span>
             {source && <span className="line-source">
               {source.supported
                 ? <button type="button" className="source-chip mono" onClick={() => onSeek?.(source.start_seconds)} disabled={!onSeek} title={`Passage qui traite de ce point (à relire pour les détails) : « ${source.excerpt} »`}>▸ {formatDuration(source.start_seconds)}</button>
@@ -93,7 +95,7 @@ export default function SummaryPanel({ videoId, summaries, duration, busy, outda
             </span>}
           </div>;
         })}</div>
-        : <div className="content-panel summary-content"><TimestampText text={summary.content_markdown} duration={duration} onSeek={onSeek} />{sources?.status === "indexing" && <p className="field-hint">Les sources de chaque ligne s&apos;afficheront à la fin de l&apos;indexation de la vidéo.</p>}</div>}
+        : <div className="content-panel summary-content"><TimestampText text={summary.content_markdown} duration={duration} onSeek={onSeek} entities={entities} />{sources?.status === "indexing" && <p className="field-hint">Les sources de chaque ligne s&apos;afficheront à la fin de l&apos;indexation de la vidéo.</p>}</div>}
     {regenerating && <RegenerateDialog videoId={videoId} duration={duration} current={summary} onClose={() => setRegenerating(false)} onStarted={jobId => { setRegenerating(false); onJobStarted(jobId); }} />}
   </section>;
 }

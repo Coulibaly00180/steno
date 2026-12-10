@@ -17,6 +17,9 @@ import VideoChat from "../../../components/VideoChat";
 import VideoExports from "../../../components/VideoExports";
 import TranscriptSearch, { type TranscriptLine } from "../../../components/TranscriptSearch";
 import VideoEntities from "../../../components/VideoEntities";
+import RelatedVideos from "../../../components/RelatedVideos";
+import ConnectionsPanel from "../../../components/ConnectionsPanel";
+import { useVideoEntities } from "../../../lib/entityLinks";
 import { TERMINAL_STATUSES as TERMINAL, cancelJob, queueText, stageLabels as stages, type Job } from "../../../lib/jobs";
 import { useJobNotifications } from "../../../lib/notifications";
 
@@ -48,7 +51,7 @@ export default function VideoPage() {
   const [queryJobId, setQueryJobId] = useState<string | null>(null);
   const [video, setVideo] = useState<Video | null>(null);
   const [job, setJob] = useState<Job | null>(null);
-  const [tab, setTab] = useState<"summary" | "transcript" | "translation" | "chat">("summary");
+  const [tab, setTab] = useState<"summary" | "transcript" | "translation" | "connections" | "chat">("summary");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -181,6 +184,9 @@ export default function VideoPage() {
   }), [video?.segments, speakersById]);
   const translationLines = useMemo<TranscriptLine[]>(() => (video?.translated_text || "").split("\n").filter(line => line.trim()).map((line, index) => ({ key: `t${index}`, text: line })), [video?.translated_text]);
 
+  // People, organisations and places of the video: linked in the summary and the transcript, listed in Connexions.
+  const { entities: videoEntities, status: entitiesStatus, matcher: entityMatcher, setEntities } = useVideoEntities(
+    video?.status === "COMPLETED" ? video.id : undefined, video?.transcript_text);
   if (error && !video) return <div className="page"><div className="error">{error}</div></div>;
   if (!video) return <div className="page"><p className="muted">Chargement…</p></div>;
   const running = !!job && !TERMINAL.includes(job.status);
@@ -214,19 +220,21 @@ export default function VideoPage() {
 
     {completed && <SpeakersPanel videoId={video.id} speakers={video.speakers} canEdit={!running} diarizationError={video.diarization_error} onChanged={async message => { await loadVideo(); notify(message); }} onJobStarted={jobId => { setQueryJobId(jobId); void loadVideo(); }} />}
 
-    <div className="tabs" role="tablist"><button className={`tab${tab === "summary" ? " active" : ""}`} onClick={() => setTab("summary")}>Résumé</button><button className={`tab${tab === "transcript" ? " active" : ""}`} onClick={() => setTab("transcript")}>Transcription</button><button className={`tab${tab === "translation" ? " active" : ""}`} onClick={() => setTab("translation")}>Traduction</button><button className={`tab${tab === "chat" ? " active" : ""}`} onClick={() => setTab("chat")}><Icon name="chat" size={14}/> Chat IA</button></div>
+    <div className="tabs" role="tablist"><button className={`tab${tab === "summary" ? " active" : ""}`} onClick={() => setTab("summary")}>Résumé</button><button className={`tab${tab === "transcript" ? " active" : ""}`} onClick={() => setTab("transcript")}>Transcription</button><button className={`tab${tab === "translation" ? " active" : ""}`} onClick={() => setTab("translation")}>Traduction</button><button className={`tab${tab === "connections" ? " active" : ""}`} onClick={() => setTab("connections")}>Connexions</button><button className={`tab${tab === "chat" ? " active" : ""}`} onClick={() => setTab("chat")}><Icon name="chat" size={14}/> Chat IA</button></div>
 
     {tab === "summary" && (video.summaries.length
-      ? <SummaryPanel videoId={video.id} summaries={video.summaries} duration={video.duration_seconds} busy={running || !completed} outdated={video.summary_outdated} onSeek={canPlay ? seek : undefined} onChanged={async () => { await loadVideo(); notify("Résumé enregistré"); }} onJobStarted={jobId => { setQueryJobId(jobId); void loadVideo(); }} />
+      ? <SummaryPanel videoId={video.id} summaries={video.summaries} duration={video.duration_seconds} busy={running || !completed} outdated={video.summary_outdated} onSeek={canPlay ? seek : undefined} onChanged={async () => { await loadVideo(); notify("Résumé enregistré"); }} onJobStarted={jobId => { setQueryJobId(jobId); void loadVideo(); }} entities={entityMatcher} />
       : <div className="content-panel">{running ? "Résumé en cours…" : cancelledVideo ? "Aucun résumé : le traitement a été annulé." : video.status === "FAILED" ? "Aucun résumé : le traitement a échoué." : "Aucun résumé."}</div>)}
 
     {tab === "summary" && completed && !!video.summaries.length && <ActionsPanel videoId={video.id} onSeek={canPlay ? seek : undefined} refreshKey={`${video.summaries.at(-1)?.id}-${job?.status}`} busy={running} />}
     {tab === "summary" && completed && !!video.summaries.length && <SeriesChanges videoId={video.id} refreshKey={`${seriesKey}-${video.summaries.at(-1)?.id}`} />}
+    {tab === "summary" && completed && <RelatedVideos videoId={video.id} refreshKey={`${seriesKey}-${videoEntities.length}`} />}
+    {tab === "connections" && <ConnectionsPanel entities={videoEntities} status={entitiesStatus} onHidden={entityId => setEntities(current => current.filter(entity => entity.id !== entityId))} />}
 
     {tab === "transcript" && <>
       {completed && <div className="row transcript-actions"><button className={`btn${correcting ? " selected" : ""}`} onClick={() => setCorrecting(value => !value)} disabled={running} aria-pressed={correcting}><Icon name="edit" size={14}/>{correcting ? "Terminer les corrections" : "Corriger la transcription"}</button>{running && <span className="field-hint">Corrections possibles à la fin du traitement en cours.</span>}</div>}
       {completed && correcting && !running && <GlossarySuggestions compact refreshKey={video.transcript_text} />}
-      <TranscriptSearch label="la transcription" lines={transcriptLines} query={transcriptQuery} onQueryChange={setTranscriptQuery} empty="Transcription non disponible." playing={canPlay ? playingSegment : -1} onSeek={canPlay ? line => seek(line.start ?? 0) : undefined} onEdit={correcting && !running ? editSegment : undefined} speakers={video.speakers.map(speaker => ({ id: speaker.id, label: speaker.label }))} toolbar={correcting && !running ? <ReplaceBar videoId={video.id} disabled={running} onReplaced={async message => { await loadVideo(); notify(message); }} /> : undefined} />
+      <TranscriptSearch label="la transcription" lines={transcriptLines} query={transcriptQuery} onQueryChange={setTranscriptQuery} empty="Transcription non disponible." playing={canPlay ? playingSegment : -1} onSeek={canPlay ? line => seek(line.start ?? 0) : undefined} onEdit={correcting && !running ? editSegment : undefined} speakers={video.speakers.map(speaker => ({ id: speaker.id, label: speaker.label }))} entities={correcting ? null : entityMatcher} toolbar={correcting && !running ? <ReplaceBar videoId={video.id} disabled={running} onReplaced={async message => { await loadVideo(); notify(message); }} /> : undefined} />
     </>}
 
     {tab === "translation" && <>

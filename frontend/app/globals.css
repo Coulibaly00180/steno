@@ -207,3 +207,7 @@
 .bookmarklet{cursor:grab;margin:4px 0 8px}
 .send-form{display:grid;gap:14px}.send-options .row{gap:14px;align-items:center}
 .token-form select{border:1px solid var(--border);border-radius:8px;background:var(--bg);padding:7px 9px;font-size:13px}
+/* Feuille de route n° 4, phase 2: related videos, connections, entity links */
+.related-videos{margin-top:16px}.related-list{list-style:none;margin:0;padding:0;display:grid;gap:12px}.related-title{font-size:13.5px;font-weight:500;color:var(--text)}.related-title:hover{color:var(--accent)}.related-reasons{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.entity-link{color:inherit;text-decoration:underline;text-decoration-color:var(--accent);text-decoration-thickness:1px;text-underline-offset:2px}.entity-link:hover{color:var(--accent)}
+.connections{display:grid;gap:12px}.connections-group h3{font-size:14px;margin:0 0 10px}.connections-group ul{list-style:none;margin:0;padding:0;display:grid;gap:7px}.connections-group li{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:13.5px}.connections-group .field-hint{margin:0}

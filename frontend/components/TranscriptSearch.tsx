@@ -2,6 +2,8 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./Icons";
+import EntityText from "./EntityText";
+import type { EntityMatcher } from "../lib/entityLinks";
 
 export type TranscriptLine = {
   key: string; time?: string; start?: number; id?: number; text: string;
@@ -58,7 +60,7 @@ function findMatches(lines: TranscriptLine[], query: string): { matches: Match[]
   return { matches, truncated: false };
 }
 
-export default function TranscriptSearch({ lines, query, onQueryChange, empty, label, playing = -1, onSeek, onEdit, toolbar, speakers = [] }: {
+export default function TranscriptSearch({ lines, query, onQueryChange, empty, label, playing = -1, onSeek, onEdit, toolbar, speakers = [], entities }: {
   lines: TranscriptLine[];
   query: string;
   onQueryChange: (value: string) => void;
@@ -72,7 +74,14 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
   toolbar?: ReactNode;
   /** Speakers a corrected line can be given. */
   speakers?: SpeakerOption[];
+  /** People, organisations and places of the video, linked to their page (feuille de route n° 4, phase 2). */
+  entities?: EntityMatcher | null;
 }) {
+  // Built once per transcript, not at each playback update (6 h videos are the nominal case).
+  // A line with doubtful words keeps their underlining instead.
+  const linked = useMemo(() => entities
+    ? lines.map(line => line.doubts?.length ? null : <EntityText text={line.text} matcher={entities} />)
+    : null, [lines, entities]);
   const [debounced, setDebounced] = useState(query);
   const [active, setActive] = useState(0);
   const [follow, setFollow] = useState(true);
@@ -172,7 +181,7 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
           {line.time && (onSeek && line.start !== undefined
             ? <button type="button" className="line-time mono seek" onClick={() => onSeek(line)} title="Lire à partir d'ici">{line.time}</button>
             : <span className="line-time mono">{line.time}</span>)}
-          <span className="line-text">{line.speaker && line.speaker !== lines[lineIndex - 1]?.speaker && <b className="line-speaker" style={{ color: line.color }}>{line.speaker}</b>}{hits.length ? <>{parts.map((part, index) => <Fragment key={index}>{part}</Fragment>)}{line.text.slice(cursor)}</> : withDoubts(line.text, line.doubts)}</span>
+          <span className="line-text">{line.speaker && line.speaker !== lines[lineIndex - 1]?.speaker && <b className="line-speaker" style={{ color: line.color }}>{line.speaker}</b>}{hits.length ? <>{parts.map((part, index) => <Fragment key={index}>{part}</Fragment>)}{line.text.slice(cursor)}</> : (linked?.[lineIndex] ?? withDoubts(line.text, line.doubts))}</span>
           {onEdit && <button type="button" className="icon-btn line-edit-btn" aria-label={`Corriger la ligne ${line.time || lineIndex + 1}`} onClick={() => { setEditing(line.key); setDraft(line.text); setDraftSpeaker(line.speakerId ?? null); }}><Icon name="edit" size={13}/></button>}
         </p>;
       })}
