@@ -1,8 +1,8 @@
 """Exports to the user's tools (n°8): Markdown notes (Obsidian) and an e-mail draft.
 
 A note per video: YAML front matter (date, duration, languages, tags, link,
-people), the summary, the actions as a checklist, the decisions, the
-chapters, and optionally the transcript. People, organisations and places
+people), the summary, the reader's own notes, the actions as a checklist,
+the decisions, the chapters, and optionally the transcript. People, organisations and places
 are [[wikilinks]]: in Obsidian, each becomes a page linking its videos, and
 the library export adds those pages, with what is said about each.
 
@@ -21,7 +21,7 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .models import ActionItem, Entity, EntityMention, Video
+from .models import ActionItem, Entity, EntityMention, Video, VideoNote
 from .utils import timestamp
 
 FILENAME_MAX = 120
@@ -103,6 +103,9 @@ def video_note(db: Session, video: Video, *, transcript: bool = False, links: bo
     body = [f"# {video_title(video)}", ""]
     if summary:
         body += ["## Compte-rendu", "", demote_headings(summary.strip()), ""]
+    note = db.get(VideoNote, video.id)
+    if note and note.content.strip():
+        body += ["## Note personnelle", "", demote_headings(note.content.strip()), ""]
     actions = [item for item in items if item.kind == "action"]
     decisions = [item for item in items if item.kind == "decision"]
     if actions:

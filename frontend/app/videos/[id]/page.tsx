@@ -19,6 +19,7 @@ import TranscriptSearch, { type TranscriptLine } from "../../../components/Trans
 import VideoEntities from "../../../components/VideoEntities";
 import RelatedVideos from "../../../components/RelatedVideos";
 import ConnectionsPanel from "../../../components/ConnectionsPanel";
+import NotesPanel from "../../../components/NotesPanel";
 import { useVideoEntities } from "../../../lib/entityLinks";
 import { TERMINAL_STATUSES as TERMINAL, cancelJob, queueText, stageLabels as stages, type Job } from "../../../lib/jobs";
 import { useJobNotifications } from "../../../lib/notifications";
@@ -226,6 +227,7 @@ export default function VideoPage() {
       ? <SummaryPanel videoId={video.id} summaries={video.summaries} duration={video.duration_seconds} busy={running || !completed} outdated={video.summary_outdated} onSeek={canPlay ? seek : undefined} onChanged={async () => { await loadVideo(); notify("Résumé enregistré"); }} onJobStarted={jobId => { setQueryJobId(jobId); void loadVideo(); }} entities={entityMatcher} />
       : <div className="content-panel">{running ? "Résumé en cours…" : cancelledVideo ? "Aucun résumé : le traitement a été annulé." : video.status === "FAILED" ? "Aucun résumé : le traitement a échoué." : "Aucun résumé."}</div>)}
 
+    {tab === "summary" && completed && <NotesPanel videoId={video.id} duration={video.duration_seconds} onSeek={canPlay ? seek : undefined} entities={entityMatcher} onSaved={deleted => notify(deleted ? "Note supprimée" : "Note enregistrée")} />}
     {tab === "summary" && completed && !!video.summaries.length && <ActionsPanel videoId={video.id} onSeek={canPlay ? seek : undefined} refreshKey={`${video.summaries.at(-1)?.id}-${job?.status}`} busy={running} />}
     {tab === "summary" && completed && !!video.summaries.length && <SeriesChanges videoId={video.id} refreshKey={`${seriesKey}-${video.summaries.at(-1)?.id}`} />}
     {tab === "summary" && completed && <RelatedVideos videoId={video.id} refreshKey={`${seriesKey}-${videoEntities.length}`} />}

@@ -460,6 +460,18 @@ class EntityMention(Base):
     context: Mapped[str] = mapped_column(Text)
 
 
+class VideoNote(Base):
+    """The reader's own notes on a video (feuille de route n° 4, phase 2, lot D): Markdown, with checkboxes."""
+
+    __tablename__ = "video_notes"
+
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE", name="fk_video_notes_video_id"), primary_key=True
+    )
+    content: Mapped[str] = mapped_column(Text)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class VideoEntityState(Base):
     """Extraction state of a video: READY, STALE (transcript edited since) or FAILED."""
 
