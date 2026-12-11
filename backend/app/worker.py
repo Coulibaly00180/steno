@@ -261,11 +261,10 @@ def _record_failure(job_id: str, video_id: str | None, public_error: str, exc: B
 def get_whisper_model():
     global _whisper_model
     if _whisper_model is None:
-        from faster_whisper import WhisperModel
-        _whisper_model = WhisperModel(
-            ai_models.whisper_model(),
-            device=settings.whisper_device,
-            compute_type=settings.whisper_compute_type,
+        from .whisper_models import load_whisper
+
+        _whisper_model = load_whisper(
+            ai_models.whisper_model(), device=settings.whisper_device, compute_type=settings.whisper_compute_type,
         )
     return _whisper_model
 
