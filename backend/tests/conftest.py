@@ -40,6 +40,14 @@ def offline_embeddings(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_ollama_warm_up(monkeypatch):
+    """The warm-up of a short media's pipeline (app.warmup) is recorded, never sent to Ollama."""
+    started = []
+    monkeypatch.setattr(worker.warmup, "start_warm_up", lambda: started.append(True))
+    return started
+
+
+@pytest.fixture(autouse=True)
 def no_relate_jobs(monkeypatch):
     """Related videos (feuille de route n° 4, phase 2): RELATE jobs are recorded instead of using Redis."""
     queued = []

@@ -437,3 +437,27 @@ def test_whisper_is_released_before_the_summary(worker_environment, monkeypatch)
 
     assert events == ["unloaded", "summary"]
     assert worker._whisper_model is None
+
+
+# Ollama's models loaded while a short media is transcribed (app.warmup).
+def run_clip_of(session, source_dir, monkeypatch, duration_seconds):
+    source = source_dir / "clip.mp4"
+    source.write_bytes(b"video")
+    video_id, job_id = add_job(session, source)
+    with session() as db:
+        db.get(Video, video_id).duration_seconds = duration_seconds
+        db.commit()
+    mock_external_pipeline(monkeypatch)
+    worker.run_pipeline(job_id)
+    with session() as db:
+        assert db.get(Video, video_id).status == "COMPLETED"
+
+
+def test_the_pipeline_warms_up_a_short_media(worker_environment, monkeypatch, no_ollama_warm_up):
+    run_clip_of(*worker_environment, monkeypatch, 2.0)
+    assert no_ollama_warm_up == [True]
+
+
+def test_a_long_media_keeps_the_order_whisper_then_the_llm(worker_environment, monkeypatch, no_ollama_warm_up):
+    run_clip_of(*worker_environment, monkeypatch, 3 * 3600)
+    assert no_ollama_warm_up == []
