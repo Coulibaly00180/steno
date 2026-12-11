@@ -14,6 +14,7 @@ import SpeakersPanel, { speakerColor, type Speaker } from "../../../components/S
 import SummaryPanel, { type Summary } from "../../../components/SummaryPanel";
 import TagEditor from "../../../components/TagEditor";
 import TagSuggestions from "../../../components/TagSuggestions";
+import QuizPanel from "../../../components/QuizPanel";
 import VideoChat from "../../../components/VideoChat";
 import VideoExports from "../../../components/VideoExports";
 import TranscriptSearch, { type TranscriptLine } from "../../../components/TranscriptSearch";
@@ -53,7 +54,7 @@ export default function VideoPage() {
   const [queryJobId, setQueryJobId] = useState<string | null>(null);
   const [video, setVideo] = useState<Video | null>(null);
   const [job, setJob] = useState<Job | null>(null);
-  const [tab, setTab] = useState<"summary" | "transcript" | "translation" | "connections" | "chat">("summary");
+  const [tab, setTab] = useState<"summary" | "transcript" | "translation" | "connections" | "quiz" | "chat">("summary");
   const [error, setError] = useState("");
   const [toast, setToast] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -222,7 +223,7 @@ export default function VideoPage() {
 
     {completed && <SpeakersPanel videoId={video.id} speakers={video.speakers} canEdit={!running} diarizationError={video.diarization_error} onChanged={async message => { await loadVideo(); notify(message); }} onJobStarted={jobId => { setQueryJobId(jobId); void loadVideo(); }} />}
 
-    <div className="tabs" role="tablist"><button className={`tab${tab === "summary" ? " active" : ""}`} onClick={() => setTab("summary")}>Résumé</button><button className={`tab${tab === "transcript" ? " active" : ""}`} onClick={() => setTab("transcript")}>Transcription</button><button className={`tab${tab === "translation" ? " active" : ""}`} onClick={() => setTab("translation")}>Traduction</button><button className={`tab${tab === "connections" ? " active" : ""}`} onClick={() => setTab("connections")}>Connexions</button><button className={`tab${tab === "chat" ? " active" : ""}`} onClick={() => setTab("chat")}><Icon name="chat" size={14}/> Chat IA</button></div>
+    <div className="tabs" role="tablist"><button className={`tab${tab === "summary" ? " active" : ""}`} onClick={() => setTab("summary")}>Résumé</button><button className={`tab${tab === "transcript" ? " active" : ""}`} onClick={() => setTab("transcript")}>Transcription</button><button className={`tab${tab === "translation" ? " active" : ""}`} onClick={() => setTab("translation")}>Traduction</button><button className={`tab${tab === "connections" ? " active" : ""}`} onClick={() => setTab("connections")}>Connexions</button><button className={`tab${tab === "quiz" ? " active" : ""}`} onClick={() => setTab("quiz")}>Quiz</button><button className={`tab${tab === "chat" ? " active" : ""}`} onClick={() => setTab("chat")}><Icon name="chat" size={14}/> Chat IA</button></div>
 
     {tab === "summary" && (video.summaries.length
       ? <SummaryPanel videoId={video.id} summaries={video.summaries} duration={video.duration_seconds} busy={running || !completed} outdated={video.summary_outdated} onSeek={canPlay ? seek : undefined} onChanged={async () => { await loadVideo(); notify("Résumé enregistré"); }} onJobStarted={jobId => { setQueryJobId(jobId); void loadVideo(); }} entities={entityMatcher} />
@@ -232,6 +233,7 @@ export default function VideoPage() {
     {tab === "summary" && completed && !!video.summaries.length && <ActionsPanel videoId={video.id} onSeek={canPlay ? seek : undefined} refreshKey={`${video.summaries.at(-1)?.id}-${job?.status}`} busy={running} />}
     {tab === "summary" && completed && !!video.summaries.length && <SeriesChanges videoId={video.id} refreshKey={`${seriesKey}-${video.summaries.at(-1)?.id}`} />}
     {tab === "summary" && completed && <RelatedVideos videoId={video.id} refreshKey={`${seriesKey}-${videoEntities.length}`} />}
+    {tab === "quiz" && <QuizPanel videoId={video.id} completed={completed} onSeek={canPlay ? seek : undefined} />}
     {tab === "connections" && <ConnectionsPanel videoId={video.id} entities={videoEntities} status={entitiesStatus} deep={entitiesDeep} job={entitiesJob} onReload={reloadEntities} onHidden={entityId => setEntities(current => current.filter(entity => entity.id !== entityId))} />}
 
     {tab === "transcript" && <>

@@ -460,6 +460,30 @@ class EntityMention(Base):
     context: Mapped[str] = mapped_column(Text)
 
 
+class QuizQuestion(Base):
+    """A checked question on a video (feuille de route n° 4, phase 3, lot A): its answer is in `excerpt`,
+    the transcript from `start_seconds`. A question the reader reports (`reported_at`) is no longer asked."""
+
+    __tablename__ = "quiz_questions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE", name="fk_quiz_questions_video_id"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    question: Mapped[str] = mapped_column(Text)
+    # JSON list of the choices (qcm, vrai_faux); "[]" for a card.
+    choices: Mapped[str] = mapped_column(Text, default="[]")
+    answer: Mapped[str] = mapped_column(Text)
+    excerpt: Mapped[str] = mapped_column(Text)
+    start_seconds: Mapped[float] = mapped_column(Float)
+    end_seconds: Mapped[float] = mapped_column(Float)
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    model: Mapped[str] = mapped_column(String(128))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    reported_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class TagSuggestion(Base):
     """A tag proposed after the analysis (feuille de route n° 4, phase 2, lot E): "pending" until the
     reader accepts it (the row goes, the tag is on the video) or dismisses it ("dismissed", never proposed again)."""

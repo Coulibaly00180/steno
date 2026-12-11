@@ -129,7 +129,7 @@ def queue_snapshot(db: Session, now: datetime | None = None, workers: int | None
     position = 0
     # The workers drain the main queue before the indexing queue (worker_entry).
     queued = [row for row in rows if row[0].status == "QUEUED"]
-    queued.sort(key=lambda row: row[0].kind in ("INDEX", "ENTITIES", "RELATE"))
+    queued.sort(key=lambda row: row[0].kind in ("INDEX", "ENTITIES", "RELATE", "QUIZ"))
     for job, media_seconds, target_language in queued:
         position += 1
         total = expected(job, media_seconds, target_language)
