@@ -56,6 +56,9 @@ services:
     environment:
       # The chat sends up to 30 000 characters of transcript.
       LLM_NUM_CTX: "32768"
-      # Same default as the worker: the models page shows the model really used.
+      # Same values as the worker: the models page and the first-launch assistant show the model
+      # and the device really used (the live service, when it runs, reports its own).
       WHISPER_MODEL: large-v3-turbo
+      WHISPER_DEVICE: cuda
+      WHISPER_COMPUTE_TYPE: float16
       WORKER_REPLICAS: ${WORKER_REPLICAS:-1}

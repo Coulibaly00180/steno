@@ -290,10 +290,10 @@ class LiveService:
 
     @staticmethod
     def _load_model():
-        from faster_whisper import WhisperModel
+        from .whisper_models import load_whisper
 
         logger.info("Loading the live model %s on %s", settings.live_whisper_model, settings.whisper_device)
-        return WhisperModel(settings.live_whisper_model, device=settings.whisper_device, compute_type=settings.whisper_compute_type)
+        return load_whisper(settings.live_whisper_model, device=settings.whisper_device, compute_type=settings.whisper_compute_type)
 
     def _open(self, recording: Recording) -> Session:
         with SessionLocal() as db:
@@ -387,9 +387,9 @@ def run_benchmark(request: dict, model_factory=None) -> dict:
         raise RuntimeError("Aucun son dans le fichier choisi")
     started = time.monotonic()
     if model_factory is None:
-        from faster_whisper import WhisperModel
+        from .whisper_models import load_whisper
 
-        model = WhisperModel(request["model"], device=settings.whisper_device, compute_type=settings.whisper_compute_type)
+        model = load_whisper(request["model"], device=settings.whisper_device, compute_type=settings.whisper_compute_type)
     else:
         model = model_factory(request["model"])
     loaded = time.monotonic()
