@@ -219,3 +219,10 @@
 .quiz-panel h2{margin:0}.quiz-panel .connections-job{margin-top:12px}.quiz-question{display:grid;gap:10px;margin-top:14px}.quiz-question .field-hint{margin:0}.quiz-text{font-size:13.5px;font-weight:500;line-height:1.5;margin:0}.quiz-choices{display:grid;gap:8px}.btn.quiz-choice{justify-content:flex-start;text-align:left;align-self:stretch}.btn.quiz-choice:focus-visible{outline:2px solid var(--accent);outline-offset:1px}.btn.quiz-choice:disabled{opacity:1;cursor:default}.btn.quiz-choice.right{border-color:var(--success);background:var(--success-subtle)}.btn.quiz-choice.wrong{border-color:var(--danger);background:var(--danger-subtle)}.quiz-answer{display:grid;gap:8px}.quiz-answer p{margin:0}.quiz-verdict.right{color:var(--success)}.quiz-verdict.wrong{color:var(--danger)}.quiz-source{font-size:13px;line-height:1.55;color:var(--text-2)}.quiz-end{display:flex;align-items:center;gap:12px;margin-top:14px}.quiz-score{margin:0;font-weight:500}
 .quiz-text:focus,.quiz-score:focus{outline:none}
 .review-summary h2{margin:0}.review-summary .field-hint{margin:4px 0 0}.review-summary~.quiz-panel{margin-top:14px}
+
+/* Reading view of the transcript (feuille de route n° 4, phase 5, lot A) */
+.transcript-lines.reading{font:14px/1.7 Geist,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+.reading-paragraph{margin-bottom:12px;content-visibility:auto;contain-intrinsic-size:auto 96px}.reading-paragraph:last-child{margin-bottom:0}
+.reading-head{display:flex;align-items:baseline;gap:10px}.reading-head .line-speaker{margin:0}.reading-head .line-time{font-family:ui-monospace,"SFMono-Regular",Menlo,monospace}
+.transcript-lines .reading-paragraph p{display:block;margin:0}
+.reading-paragraph span.playing{background:var(--accent-subtle);border-radius:4px}.reading-paragraph span.doubt-focus{background:var(--warning-subtle);border-radius:4px}

@@ -23,6 +23,8 @@ import RelatedVideos from "../../../components/RelatedVideos";
 import ConnectionsPanel from "../../../components/ConnectionsPanel";
 import NotesPanel from "../../../components/NotesPanel";
 import { useVideoEntities } from "../../../lib/entityLinks";
+import { safeStorage } from "../../../lib/analysis";
+import { formatReading, readingMinutes } from "../../../lib/paragraphs";
 import { TERMINAL_STATUSES as TERMINAL, cancelJob, queueText, stageLabels as stages, type Job } from "../../../lib/jobs";
 import { useJobNotifications } from "../../../lib/notifications";
 
@@ -48,6 +50,8 @@ function indexAt(starts: number[], seconds: number) {
   return found;
 }
 
+const READING_VIEW_KEY = "video-ai-transcript-reading";
+
 export default function VideoPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
@@ -67,6 +71,13 @@ export default function VideoPage() {
   const [transcriptQuery, setTranscriptQuery] = useState("");
   const [translationQuery, setTranslationQuery] = useState("");
   const [correcting, setCorrecting] = useState(false);
+  // Reading view of the transcript (feuille de route n° 4, phase 5, lot A), remembered by the browser.
+  const [readingView, setReadingView] = useState(false);
+  useEffect(() => { setReadingView(safeStorage()?.getItem(READING_VIEW_KEY) === "1"); }, []);
+  function chooseView(reading: boolean) {
+    setReadingView(reading);
+    safeStorage()?.setItem(READING_VIEW_KEY, reading ? "1" : "0");
+  }
   // A chapter's scissors fill the clip form (n°7); a series change refreshes the comparison (n°6).
   const [clipRange, setClipRange] = useState<ClipRange | null>(null);
   const [seriesKey, setSeriesKey] = useState(0);
@@ -183,8 +194,11 @@ export default function VideoPage() {
   const speakersById = useMemo(() => new Map((video?.speakers || []).map(speaker => [speaker.id, speaker])), [video?.speakers]);
   const transcriptLines = useMemo<TranscriptLine[]>(() => (video?.segments || []).map(segment => {
     const speaker = segment.speaker_id != null ? speakersById.get(segment.speaker_id) : undefined;
-    return { key: `s${segment.id}`, id: segment.id, start: segment.start_seconds, time: formatDuration(segment.start_seconds), text: segment.text, speakerId: segment.speaker_id ?? null, speaker: speaker?.label, color: speaker ? speakerColor(speaker.position) : undefined, doubts: segment.doubts };
+    return { key: `s${segment.id}`, id: segment.id, start: segment.start_seconds, end: segment.end_seconds, time: formatDuration(segment.start_seconds), text: segment.text, speakerId: segment.speaker_id ?? null, speaker: speaker?.label, color: speaker ? speakerColor(speaker.position) : undefined, doubts: segment.doubts };
   }), [video?.segments, speakersById]);
+  const readingTime = useMemo(() => readingMinutes(transcriptLines), [transcriptLines]);
+  // Corrections are made line by line.
+  const paragraphView = readingView && !correcting;
   const translationLines = useMemo<TranscriptLine[]>(() => (video?.translated_text || "").split("\n").filter(line => line.trim()).map((line, index) => ({ key: `t${index}`, text: line })), [video?.translated_text]);
 
   // People, organisations and places of the video: linked in the summary and the transcript, listed in Connexions.
@@ -237,9 +251,13 @@ export default function VideoPage() {
     {tab === "connections" && <ConnectionsPanel videoId={video.id} entities={videoEntities} status={entitiesStatus} deep={entitiesDeep} job={entitiesJob} onReload={reloadEntities} onHidden={entityId => setEntities(current => current.filter(entity => entity.id !== entityId))} />}
 
     {tab === "transcript" && <>
-      {completed && <div className="row transcript-actions"><button className={`btn${correcting ? " selected" : ""}`} onClick={() => setCorrecting(value => !value)} disabled={running} aria-pressed={correcting}><Icon name="edit" size={14}/>{correcting ? "Terminer les corrections" : "Corriger la transcription"}</button>{running && <span className="field-hint">Corrections possibles à la fin du traitement en cours.</span>}</div>}
+      {(completed || !!transcriptLines.length) && <div className="row transcript-actions">
+        {!!transcriptLines.length && <div className="segmented" role="radiogroup" aria-label="Affichage de la transcription">{([[false, "Lignes"], [true, "Paragraphes"]] as const).map(([reading, label]) => <button key={label} type="button" role="radio" aria-checked={paragraphView === reading} className={paragraphView === reading ? "selected" : ""} onClick={() => chooseView(reading)} disabled={correcting} title={correcting ? "Les corrections se font ligne par ligne" : undefined}>{label}</button>)}</div>}
+        {!!readingTime && <span className="field-hint">Temps de lecture : {formatReading(readingTime)}</span>}
+        {completed && <button className={`btn${correcting ? " selected" : ""}`} onClick={() => setCorrecting(value => !value)} disabled={running} aria-pressed={correcting}><Icon name="edit" size={14}/>{correcting ? "Terminer les corrections" : "Corriger la transcription"}</button>}{completed && running && <span className="field-hint">Corrections possibles à la fin du traitement en cours.</span>}
+      </div>}
       {completed && correcting && !running && <GlossarySuggestions compact refreshKey={video.transcript_text} />}
-      <TranscriptSearch label="la transcription" lines={transcriptLines} query={transcriptQuery} onQueryChange={setTranscriptQuery} empty="Transcription non disponible." playing={canPlay ? playingSegment : -1} onSeek={canPlay ? line => seek(line.start ?? 0) : undefined} onEdit={correcting && !running ? editSegment : undefined} speakers={video.speakers.map(speaker => ({ id: speaker.id, label: speaker.label }))} entities={correcting ? null : entityMatcher} toolbar={correcting && !running ? <ReplaceBar videoId={video.id} disabled={running} onReplaced={async message => { await loadVideo(); notify(message); }} /> : undefined} />
+      <TranscriptSearch label="la transcription" lines={transcriptLines} paragraphs={paragraphView} query={transcriptQuery} onQueryChange={setTranscriptQuery} empty="Transcription non disponible." playing={canPlay ? playingSegment : -1} onSeek={canPlay ? line => seek(line.start ?? 0) : undefined} onEdit={correcting && !running ? editSegment : undefined} speakers={video.speakers.map(speaker => ({ id: speaker.id, label: speaker.label }))} entities={correcting ? null : entityMatcher} toolbar={correcting && !running ? <ReplaceBar videoId={video.id} disabled={running} onReplaced={async message => { await loadVideo(); notify(message); }} /> : undefined} />
     </>}
 
     {tab === "translation" && <>
