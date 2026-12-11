@@ -1,17 +1,21 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api, formatDuration } from "../lib/api";
 import { CUSTOM_PROMPT_MAX_CHARS, summaryLengthLabels, summaryLengths, wordBudget, type SummaryLength } from "../lib/analysis";
 import { Icon } from "./Icons";
 import TimestampText from "./TimestampText";
 import type { EntityMatcher } from "../lib/entityLinks";
+import { summaryOutline } from "../lib/outline";
 
 export type Summary = { id: string; content_markdown: string; model: string; language?: string; template_id?: string | null; template_name?: string | null; summary_length?: string | null; created_at: string; edited_at?: string | null };
 type Template = { id: string; name: string; is_default: boolean };
 // n°3: the passage behind a line of the summary.
 type LineSource = { line: number; start_seconds: number; end_seconds: number; distance: number; supported: boolean; excerpt: string; cited_seconds: number | null; cited_matches: boolean | null };
 type Sources = { status: "ready" | "indexing"; lines: LineSource[] };
+
+// The section jumped to stops this far below the top of the panel.
+const OUTLINE_MARGIN_PX = 8;
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -55,6 +59,16 @@ export default function SummaryPanel({ videoId, summaries, duration, busy, outda
     return () => { cancelled = true; };
   }, [videoId, summary?.id, summary?.content_markdown, editing]);
   const byLine = new Map((sources?.lines ?? []).map(source => [source.line, source]));
+  // Table of contents (feuille de route n° 4, phase 5, lot B): the summary's sections, each a jump inside the panel.
+  const outline = useMemo(() => summaryOutline(summary?.content_markdown ?? ""), [summary?.content_markdown]);
+  const content = useRef<HTMLDivElement>(null);
+  function jump(line: number) {
+    const panel = content.current;
+    const target = panel?.querySelector<HTMLElement>(`[data-summary-line="${line}"]`);
+    if (!panel || !target) return;
+    panel.scrollTo({ top: panel.scrollTop + target.getBoundingClientRect().top - panel.getBoundingClientRect().top - OUTLINE_MARGIN_PX, behavior: "smooth" });
+    target.focus({ preventScroll: true });
+  }
   const unchecked = (sources?.lines ?? []).filter(source => !source.supported).length;
 
   async function save() {
@@ -80,12 +94,13 @@ export default function SummaryPanel({ videoId, summaries, duration, busy, outda
     </div>
     {outdated && summary.id === latest?.id && <div className="status-banner" role="status"><p>La transcription a été corrigée après ce résumé. <button className="text-link link-button" onClick={() => setRegenerating(true)} disabled={busy}>Régénérer le résumé</button></p></div>}
     {error && <div className="error" role="alert">{error}</div>}
+    {!editing && !!outline.length && <nav className="summary-outline" aria-label="Sommaire du résumé"><span className="field-hint">Sommaire</span><ol>{outline.map(entry => <li key={entry.line}><button type="button" onClick={() => jump(entry.line)}>{entry.title}</button></li>)}</ol></nav>}
     {editing
       ? <div className="summary-edit"><textarea value={draft} onChange={event => setDraft(event.target.value)} rows={18} aria-label="Contenu du résumé (Markdown)" /><div className="row"><button className="btn primary" onClick={save} disabled={saving || !draft.trim()}>{saving ? "Enregistrement…" : "Enregistrer"}</button><button className="btn" onClick={() => setEditing(false)} disabled={saving}>Annuler</button><span className="field-hint">Les exports sont mis à jour à l&apos;enregistrement.</span></div></div>
       : showSources && sources?.status === "ready"
-        ? <div className="content-panel summary-content with-sources">{summary.content_markdown.split("\n").map((line, index) => {
+        ? <div className="content-panel summary-content with-sources" ref={content}>{summary.content_markdown.split("\n").map((line, index) => {
           const source = byLine.get(index);
-          return <div className={`summary-line${source && !source.supported ? " unsupported" : ""}`} key={index}>
+          return <div className={`summary-line${source && !source.supported ? " unsupported" : ""}`} key={index} data-summary-line={index} tabIndex={-1}>
             <span className="summary-line-text">{line ? <TimestampText text={line} duration={duration} onSeek={onSeek} entities={entities} /> : "\u00a0"}</span>
             {source && <span className="line-source">
               {source.supported
@@ -95,7 +110,7 @@ export default function SummaryPanel({ videoId, summaries, duration, busy, outda
             </span>}
           </div>;
         })}</div>
-        : <div className="content-panel summary-content"><TimestampText text={summary.content_markdown} duration={duration} onSeek={onSeek} entities={entities} />{sources?.status === "indexing" && <p className="field-hint">Les sources de chaque ligne s&apos;afficheront à la fin de l&apos;indexation de la vidéo.</p>}</div>}
+        : <div className="content-panel summary-content" ref={content}>{summary.content_markdown.split("\n").map((line, index, lines) => <span key={index} data-summary-line={index} tabIndex={-1}><TimestampText text={line} duration={duration} onSeek={onSeek} entities={entities} />{index < lines.length - 1 && "\n"}</span>)}{sources?.status === "indexing" && <p className="field-hint">Les sources de chaque ligne s&apos;afficheront à la fin de l&apos;indexation de la vidéo.</p>}</div>}
     {regenerating && <RegenerateDialog videoId={videoId} duration={duration} current={summary} onClose={() => setRegenerating(false)} onStarted={jobId => { setRegenerating(false); onJobStarted(jobId); }} />}
   </section>;
 }

@@ -226,3 +226,9 @@
 .reading-head{display:flex;align-items:baseline;gap:10px}.reading-head .line-speaker{margin:0}.reading-head .line-time{font-family:ui-monospace,"SFMono-Regular",Menlo,monospace}
 .transcript-lines .reading-paragraph p{display:block;margin:0}
 .reading-paragraph span.playing{background:var(--accent-subtle);border-radius:4px}.reading-paragraph span.doubt-focus{background:var(--warning-subtle);border-radius:4px}
+
+/* Table of contents of the summary (feuille de route n° 4, phase 5, lot B) */
+.summary-outline{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:10px}.summary-outline .field-hint{margin:0}
+.summary-outline ol{display:flex;flex-wrap:wrap;gap:2px;list-style:none;margin:0;padding:0}
+.summary-outline button{border:0;background:transparent;padding:4px 8px;border-radius:8px;font-size:12.5px;color:var(--text-2);cursor:pointer}.summary-outline button:hover{background:var(--surface-2);color:var(--text)}.summary-outline button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.summary-content [data-summary-line]:focus{outline:none}.summary-content [data-summary-line]:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
