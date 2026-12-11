@@ -1,12 +1,17 @@
-"""The quiz of a video (feuille de route n° 4, phase 3, lot A): created on demand, each question with its source."""
+"""The quiz of a video (feuille de route n° 4, phase 3, lot A): created on demand, each question with its source.
+Its spaced review (lot B): an answer counted when the question is due, and the questions due today."""
 import json
+from datetime import datetime, timedelta
 
-from fastapi import APIRouter, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field
+from sqlalchemy import func, or_, select
 
+from .. import review
 from ..db import SessionLocal
 from ..main import ACTIVE_JOB_STATUSES, _video_or_404
-from ..models import ProcessingJob, QuizQuestion, utcnow
+from ..models import ProcessingJob, QuizQuestion, Video, utcnow
+from ..notes import video_title
 from ..worker import enqueue_quiz_job
 
 router = APIRouter()
@@ -16,6 +21,7 @@ def _question_out(row: QuizQuestion) -> dict:
     return {
         "id": row.id, "kind": row.kind, "question": row.question, "choices": json.loads(row.choices or "[]"),
         "answer": row.answer, "excerpt": row.excerpt, "start_seconds": row.start_seconds, "end_seconds": row.end_seconds,
+        "stage": review.stage(row.reviews, row.streak), "due_at": row.due_at,
     }
 
 
@@ -69,3 +75,64 @@ def report_question(video_id: str, question_id: str):
             row.reported_at = utcnow()
             db.commit()
         return _quiz(db, video_id)
+
+
+class AnswerIn(BaseModel):
+    # The choice made (qcm, vrai ou faux), or the reader's own assessment of a card.
+    choice: str | None = Field(None, max_length=2000)
+    known: bool | None = None
+    # The end of the reader's day, from the browser: what is due by then counts as due today.
+    until: datetime | None = None
+
+
+@router.post("/videos/{video_id}/quiz/{question_id}/answer")
+def answer_question(video_id: str, question_id: str, body: AnswerIn):
+    """An answer counts for the review only when the question is due: answering again the same day, or
+    before its day, is practice and changes nothing."""
+    with SessionLocal() as db:
+        _video_or_404(db, video_id)
+        row = db.get(QuizQuestion, question_id)
+        if row is None or row.video_id != video_id:
+            raise HTTPException(404, "Question introuvable")
+        if row.reported_at is not None:
+            raise HTTPException(409, "Cette question a été signalée : elle n'est plus posée")
+        correct = review.is_correct(row.kind, row.answer, body.choice, body.known)
+        if correct is None:
+            raise HTTPException(422, "Réponse manquante")
+        now = utcnow()
+        counted = review.is_due(row.due_at, review.day_end(body.until, now))
+        if counted:
+            schedule = review.next_review(row.streak, correct, now)
+            row.reviews += 1
+            row.lapses += 0 if correct else 1
+            row.streak, row.due_at, row.reviewed_at = schedule.streak, schedule.due_at, now
+            db.commit()
+        return {"counted": counted, "correct": correct, "stage": review.stage(row.reviews, row.streak), "due_at": row.due_at}
+
+
+@router.get("/review")
+def review_today(until: datetime | None = None, limit: int = Query(review.SESSION_SIZE, ge=1, le=50)):
+    """The questions due by the end of the reader's day, the most overdue first, with the counts of the page."""
+    with SessionLocal() as db:
+        now = utcnow()
+        end = review.day_end(until, now)
+        asked = QuizQuestion.reported_at.is_(None)
+        due = or_(QuizQuestion.due_at.is_(None), QuizQuestion.due_at <= end)
+        rows = db.execute(
+            select(QuizQuestion, Video).join(Video, Video.id == QuizQuestion.video_id).where(asked, due)
+            .order_by(func.coalesce(QuizQuestion.due_at, QuizQuestion.created_at), QuizQuestion.video_id, QuizQuestion.position)
+            .limit(limit)
+        ).all()
+        due_count = db.scalar(select(func.count()).select_from(QuizQuestion).where(asked, due)) or 0
+        week = db.scalar(select(func.count()).select_from(QuizQuestion).where(
+            asked, QuizQuestion.due_at > end, QuizQuestion.due_at <= end + timedelta(days=7))) or 0
+        stages = {name: 0 for name in ("new", "learning", "practiced", "confident", "mastered")}
+        for reviews, streak in db.execute(select(QuizQuestion.reviews, QuizQuestion.streak).where(asked)):
+            stages[review.stage(reviews, streak)] += 1
+        next_due = db.scalar(select(func.min(QuizQuestion.due_at)).where(asked, QuizQuestion.due_at > end))
+        return {
+            "questions": [
+                {**_question_out(row), "video_id": video.id, "video_title": video_title(video)} for row, video in rows
+            ],
+            "due": due_count, "week": week, "stages": stages, "total": sum(stages.values()), "next_due_at": next_due,
+        }

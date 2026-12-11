@@ -14,6 +14,7 @@ const nav = [
   { href: "/library", label: "Bibliothèque", icon: "library" as const },
   { href: "/ask", label: "Questions", icon: "chat" as const },
   { href: "/actions", label: "Actions", icon: "check" as const },
+  { href: "/review", label: "Réviser", icon: "cards" as const },
   { href: "/series", label: "Séries", icon: "series" as const },
   { href: "/entities", label: "Personnes et dates", icon: "people" as const },
   { href: "/graph", label: "Graphe", icon: "graph" as const },
