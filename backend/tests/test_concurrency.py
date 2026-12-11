@@ -11,6 +11,7 @@ from app import main, worker
 from app.migrate import migrate
 from app.config import settings
 from app.models import ProcessingJob, Video
+from tests.api_patch import patch_api
 
 
 pytestmark = pytest.mark.integration
@@ -25,7 +26,7 @@ def test_worker_claim_blocks_delete_until_running(monkeypatch, tmp_path):
     engine = create_engine(settings.database_url, pool_pre_ping=True)
     Session = sessionmaker(bind=engine, expire_on_commit=False)
     migrate(engine)
-    monkeypatch.setattr(main, "SessionLocal", Session)
+    patch_api(monkeypatch, "SessionLocal", Session)
     monkeypatch.setattr(worker, "SessionLocal", Session)
     monkeypatch.setattr(main.settings, "data_dir", tmp_path)
 

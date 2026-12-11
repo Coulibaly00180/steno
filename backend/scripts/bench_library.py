@@ -34,6 +34,7 @@ def main(count: int) -> None:
     if not (url.database or "").endswith("_test"):
         sys.exit(f"Refus : {url.database} n'est pas une base de test")
     from app import main as api
+    from app.routes import library as library_routes
     from app.db import engine
     from app.migrate import main as migrate
     from app.models import ActionItem, Entity, EntityMention, ProcessingJob, Tag, Video, VideoIndex, VideoLink, video_tags
@@ -104,7 +105,7 @@ def main(count: int) -> None:
 
     from fastapi.testclient import TestClient
 
-    api._semantic_matches = lambda db, filters, q: None
+    library_routes._semantic_matches = lambda db, filters, q: None
     client = TestClient(api.app)
     calls = [
         ("Bibliothèque (tout)", "/videos"),

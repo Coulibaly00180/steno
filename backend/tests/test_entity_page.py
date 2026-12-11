@@ -1,10 +1,11 @@
 """Entity page and « Chercher plus de connexions » (feuille de route n° 4, phase 2, lot C)."""
 from datetime import datetime, timedelta, timezone
 
-from app import entities, llm, main, worker
+from app import entities, llm, worker
 from app.models import EntityMention, ProcessingJob, Video, VideoEntityState
 from tests.test_phase4 import add_video
 from tests.test_phase9 import MEETING, env, fake_extraction  # noqa: F401  (fixture reused)
+from tests.api_patch import patch_api
 
 NOW = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
@@ -49,7 +50,7 @@ def test_often_named_with(client, env, monkeypatch):  # noqa: F811
 
 def test_looking_for_more_connections_is_asked_and_remembered(client, env, monkeypatch):  # noqa: F811
     queued = []
-    monkeypatch.setattr(main, "enqueue_entities_job", lambda video_id: queued.append(video_id) or "job-1")
+    patch_api(monkeypatch, "enqueue_entities_job", lambda video_id: queued.append(video_id) or "job-1")
     add_video(env, "new", MEETING)
     assert client.post("/videos/new/entities/deep").json() == {"job_id": "job-1"}
     with env() as db:
@@ -62,7 +63,7 @@ def test_looking_for_more_connections_is_asked_and_remembered(client, env, monke
     add_video(env, "busy", MEETING, status="PROCESSING")
     assert client.post("/videos/busy/entities/deep").status_code == 409
     assert client.post("/videos/nowhere/entities/deep").status_code == 404
-    monkeypatch.setattr(main, "enqueue_entities_job", lambda video_id: None)
+    patch_api(monkeypatch, "enqueue_entities_job", lambda video_id: None)
     assert client.post("/videos/new/entities/deep").status_code == 503
     assert queued == ["new"]
 

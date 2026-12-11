@@ -15,6 +15,8 @@ from app import migrate
 from app.config import QUEUE_NAME, settings
 from app.db import Base
 from app.schema import head_revision
+from tests.api_patch import patch_api
+from app.routes import templates as templates_routes
 
 pytestmark = [
     pytest.mark.integration,
@@ -116,7 +118,7 @@ def test_concurrent_default_changes_leave_exactly_one_default(pg_engine, monkeyp
     from app import main
 
     migrate.migrate(pg_engine)
-    monkeypatch.setattr(main, "SessionLocal", sessionmaker(bind=pg_engine, expire_on_commit=False))
+    patch_api(monkeypatch, "SessionLocal", sessionmaker(bind=pg_engine, expire_on_commit=False))
     with pg_engine.connect() as connection:
         ids = connection.execute(text("SELECT id FROM summary_templates ORDER BY name")).scalars().all()[:2]
 
@@ -125,7 +127,7 @@ def test_concurrent_default_changes_leave_exactly_one_default(pg_engine, monkeyp
     def flip(template_id):
         try:
             for _ in range(10):
-                main.set_default_template(template_id)
+                templates_routes.set_default_template(template_id)
         except Exception as exc:  # pragma: no cover - reported below
             errors.append(exc)
 
@@ -151,7 +153,7 @@ def test_library_full_text_search_ignores_accents_and_matches_prefixes(pg_engine
 
     migrate.migrate(pg_engine)
     session = sessionmaker(bind=pg_engine, expire_on_commit=False)
-    monkeypatch.setattr(main, "SessionLocal", session)
+    patch_api(monkeypatch, "SessionLocal", session)
     with session() as db:
         for video_id, name, transcript, translation in [
             ("fr", "Réunion.mp4", "[00:00:00] Le budget prévisionnel est validé\n[00:00:07] Fin", None),

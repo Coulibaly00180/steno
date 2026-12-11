@@ -11,7 +11,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .. import series, worker
 from ..db import SessionLocal
-from ..main import ERROR_CHAT_UNAVAILABLE, _video_or_404
+from .common import ERROR_CHAT_UNAVAILABLE, _video_or_404
 from ..models import ActionItem, MeetingSeries, Video, utcnow
 from ..schemas import SeriesIn, SeriesRenameIn, VideoSeriesIn
 from .actions import _action_out, _action_rows

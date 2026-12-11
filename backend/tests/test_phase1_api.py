@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from app import main
 from app.models import GlossaryTerm, ProcessingJob, Summary, SummaryTemplate, Video
+from tests.api_patch import patch_api
 
 
 class SuccessfulQueue:
@@ -34,7 +34,7 @@ def upload(client, **data):
 
 @pytest.fixture
 def queue(monkeypatch):
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
 
 
 # --- Templates (n°12) ---------------------------------------------------------
@@ -188,7 +188,7 @@ def test_upload_without_glossary(client, upload_environment, queue):
 def test_upload_fails_loudly_when_the_glossary_is_unreadable(client, upload_environment, queue, monkeypatch):
     def broken():
         raise RuntimeError("database down")
-    monkeypatch.setattr(main, "_glossary_terms", broken)
+    patch_api(monkeypatch, "_glossary_terms", broken)
     response = upload(client)
     assert response.status_code == 503
 
@@ -222,7 +222,7 @@ def test_chat_passes_fallback_language_and_vocabulary(client, upload_environment
         calls.append(kwargs)
         return "answer"
 
-    monkeypatch.setattr(main, "answer_video_question", fake_answer)
+    patch_api(monkeypatch, "answer_video_question", fake_answer)
 
     client.post("/videos/v/chat/messages", json={"question": "ok ?"})
     client.post("/videos/v/chat/messages", json={"question": "What were the decisions?"})

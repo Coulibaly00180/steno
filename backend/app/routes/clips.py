@@ -11,7 +11,8 @@ from sqlalchemy import desc, select
 from .. import clips
 from ..config import QUEUE_NAME, settings
 from ..db import SessionLocal
-from ..main import _media_response, _video_or_404, cancel_job
+from .common import _media_response, _video_or_404
+from .videos import cancel_job
 from ..models import ProcessingJob, Video, VideoClip
 from ..queue_info import ACTIVE_JOB_STATUSES
 from ..schemas import ClipIn

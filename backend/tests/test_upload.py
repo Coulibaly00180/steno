@@ -2,6 +2,8 @@ from types import SimpleNamespace
 
 from app import main
 from app.models import ProcessingJob, Video
+from tests.api_patch import patch_api
+from app.routes import imports as imports_routes
 
 
 class SuccessfulQueue:
@@ -36,7 +38,7 @@ def test_upload_rejects_an_unsupported_file_extension(client):
 
 def test_upload_under_byte_limit_is_stored_and_enqueued(client, upload_environment, monkeypatch):
     session, uploads_dir = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
 
     response = upload(client, b"a" * 15)
 
@@ -50,7 +52,7 @@ def test_upload_under_byte_limit_is_stored_and_enqueued(client, upload_environme
 
 def test_upload_at_byte_limit_is_accepted(client, upload_environment, monkeypatch):
     session, uploads_dir = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
 
     response = upload(client, b"a" * 16)
 
@@ -62,10 +64,10 @@ def test_upload_at_byte_limit_is_accepted(client, upload_environment, monkeypatc
 
 def test_upload_over_byte_limit_cleans_partial_file_and_creates_no_records(client, upload_environment):
     session, uploads_dir = upload_environment
-    main.settings.max_upload_bytes = main.UPLOAD_CHUNK_SIZE + 1
+    main.settings.max_upload_bytes = imports_routes.UPLOAD_CHUNK_SIZE + 1
 
     # The first chunk is written before the final byte exceeds the limit.
-    response = upload(client, b"a" * (main.UPLOAD_CHUNK_SIZE + 2))
+    response = upload(client, b"a" * (imports_routes.UPLOAD_CHUNK_SIZE + 2))
 
     assert response.status_code == 413
     with session() as db:
@@ -76,7 +78,7 @@ def test_upload_over_byte_limit_cleans_partial_file_and_creates_no_records(clien
 
 def test_invalid_media_is_cleaned_up(client, upload_environment, monkeypatch):
     session, uploads_dir = upload_environment
-    monkeypatch.setattr(main, "ffprobe_duration", lambda _, **__: (_ for _ in ()).throw(ValueError("invalid media")))
+    patch_api(monkeypatch, "ffprobe_duration", lambda _, **__: (_ for _ in ()).throw(ValueError("invalid media")))
 
     response = upload(client, b"valid-size")
 
@@ -89,7 +91,7 @@ def test_invalid_media_is_cleaned_up(client, upload_environment, monkeypatch):
 
 def test_enqueue_failure_compensates_database_and_file(client, upload_environment, monkeypatch):
     session, uploads_dir = upload_environment
-    monkeypatch.setattr(main, "Queue", FailingQueue)
+    patch_api(monkeypatch, "Queue", FailingQueue)
 
     response = upload(client, b"valid-size")
 
@@ -103,7 +105,7 @@ def test_enqueue_failure_compensates_database_and_file(client, upload_environmen
 
 def test_failed_video_can_be_retried_without_reuploading(client, upload_environment, monkeypatch):
     session, uploads_dir = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     source = uploads_dir / "existing.mp4"
     source.write_bytes(b"existing video")
     with session() as db:
@@ -153,7 +155,7 @@ def test_failed_video_can_be_retried_without_reuploading(client, upload_environm
 
 def test_only_failed_video_can_be_retried(client, upload_environment, monkeypatch):
     session, uploads_dir = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     source = uploads_dir / "queued.mp4"
     source.write_bytes(b"queued video")
     with session() as db:
@@ -181,7 +183,7 @@ def test_only_failed_video_can_be_retried(client, upload_environment, monkeypatc
 def test_ogg_formats_are_accepted(client, upload_environment, monkeypatch):
     """Wikimedia Commons and free podcasts publish Ogg: .ogv video, .ogg/.opus audio."""
     session, _ = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     monkeypatch.setattr(main.settings, "max_upload_bytes", 1024)
     for name in ("clip.ogv", "podcast.ogg", "voice.opus"):
         response = client.post("/videos", files={"file": (name, b"media", "application/ogg")})

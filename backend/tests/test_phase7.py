@@ -28,14 +28,14 @@ from app.models import (
 from app.schemas import BackupSettings, WatchFolderSettings
 from tests.test_upload import FailingQueue, SuccessfulQueue
 
+from app import schemas
+from app.routes import library as library_routes
+from tests.api_patch import API_MODULES, patch_api
+
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
-from app.routes import access as access_routes, actions as actions_routes, clips as clips_routes  # noqa: E402
-from app.routes import graph as graph_routes, quality as quality_routes, series as series_routes, tag_suggestions as tag_suggestions_routes, video_notes as video_notes_routes  # noqa: E402
-from app.routes import quiz as quiz_routes  # noqa: E402
 
 # Every module that opens its own database session: the tests give them all the test database.
-MODULES = (main, worker, storage, backups, watch_folder, portable,
-           access_routes, actions_routes, clips_routes, graph_routes, quality_routes, series_routes, video_notes_routes, tag_suggestions_routes, quiz_routes)
+MODULES = tuple(m for m in (*API_MODULES, worker, storage, backups, watch_folder, portable) if "SessionLocal" in vars(m))
 
 
 def make_session(path: Path):
@@ -57,8 +57,8 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(main.settings, "data_dir", tmp_path / "data")
     for folder in ("uploads", "audio", "exports", "inbox", "backups"):
         (tmp_path / "data" / folder).mkdir(parents=True)
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
-    monkeypatch.setattr(main, "ffprobe_duration", lambda _, **__: 12.0)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "ffprobe_duration", lambda _, **__: 12.0)
     monkeypatch.setattr(worker, "enqueue_index_job", lambda video_id: None)
     return session
 
@@ -159,7 +159,7 @@ def test_learnt_corrections_outlive_their_video(client, env):
 
 
 def test_accepting_into_a_full_glossary_is_refused(client, env, monkeypatch):
-    monkeypatch.setattr(main, "GLOSSARY_MAX_TERMS", 1)
+    patch_api(monkeypatch, "GLOSSARY_MAX_TERMS", 1)
     with env() as db:
         db.add(GlossaryTerm(term="Existant", position=0))
         db.commit()
@@ -375,7 +375,7 @@ def test_a_refused_file_is_set_aside_with_its_reason(client, env):
 
 def test_a_file_waits_while_the_queue_is_down(env, monkeypatch):
     enable_watch_folder(env)
-    monkeypatch.setattr(main, "Queue", FailingQueue)
+    patch_api(monkeypatch, "Queue", FailingQueue)
     path = main.settings.inbox_dir / "clip.mp4"
     path.write_bytes(b"media")
     clock = Clock()
@@ -384,7 +384,7 @@ def test_a_file_waits_while_the_queue_is_down(env, monkeypatch):
     clock.now += 60
     assert watcher.scan() == []
     assert path.exists() and not watch_folder.rejected_files()
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     clock.now += 10
     assert watcher.scan() == []  # retried later, not at every tick
     clock.now += watch_folder.RETRY_AFTER_SECONDS
@@ -511,7 +511,7 @@ def rich_library(session, *, media: Path | None = None):
         db.flush()
         db.add(LibraryMessage(id="m1", conversation_id="c1", role="user", content="Budget ?", created_at=NOW))
         db.commit()
-    main.set_video_tags("v", main.TagsIn(tags=["Finance"]))
+    library_routes.set_video_tags("v", schemas.TagsIn(tags=["Finance"]))
 
 
 def archive_bytes(include_media: bool) -> bytes:

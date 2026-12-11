@@ -8,6 +8,7 @@ from app import auth, main
 from app.models import AccessToken, ProcessingJob, Video
 from app.schemas import AccessSettings
 from tests.test_phase11 import REMOTE, env, guarded  # noqa: F401  (fixtures reused)
+from app import url_import
 
 
 def bearer(token: str) -> dict:
@@ -177,7 +178,7 @@ def test_the_extension_queues_a_link_from_the_network(client, env, guarded, monk
     """What the extension does on another computer: POST /imports/url with its token."""
     client.put("/auth/password", json={"new_password": "un mot de passe"})
     token = client.post("/access/tokens", json={"name": "Extension Edge"}).json()["token"]
-    monkeypatch.setattr(main.url_import, "check_url", lambda url: url.strip())
+    monkeypatch.setattr(url_import, "check_url", lambda url: url.strip())
     page = "https://www.youtube.com/watch?v=abc"
     response = TestClient(main.app).post(
         "/imports/url", json={"url": page, "title": "Séminaire, jour 3", "diarize": True, "num_speakers": 3},

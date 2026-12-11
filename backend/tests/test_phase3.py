@@ -11,6 +11,8 @@ from app.db import Base
 from app.llm import ChunkSummary
 from app.models import JobDuration, ProcessingJob, Summary, SummaryTemplate, Tag, Video, VideoChatMessage
 from app.queue_info import DurationModel, fit_duration_model, queue_snapshot
+from tests.api_patch import patch_api
+from app.routes import library as library_routes
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 
@@ -25,7 +27,7 @@ def db_session(monkeypatch, tmp_path):
 
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
-    monkeypatch.setattr(main, "SessionLocal", session)
+    patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker, "SessionLocal", session)
     from app.routes import actions as actions_routes, quality as quality_routes
     monkeypatch.setattr(actions_routes, "SessionLocal", session)
@@ -144,7 +146,7 @@ def test_job_and_video_detail_expose_the_queue_position(client, db_session):
 @pytest.fixture
 def stopped(monkeypatch):
     calls = []
-    monkeypatch.setattr(main, "_stop_rq_job", lambda rq_job_id, *, running: calls.append((rq_job_id, running)))
+    patch_api(monkeypatch, "_stop_rq_job", lambda rq_job_id, *, running: calls.append((rq_job_id, running)))
     return calls
 
 
@@ -230,7 +232,7 @@ def test_a_queued_video_can_be_deleted_and_a_running_one_cannot(client, db_sessi
 def test_a_cancelled_video_can_be_retried(client, db_session, monkeypatch, tmp_path):
     from tests.test_upload import SuccessfulQueue
 
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     source = tmp_path / "c.mp4"
     source.write_bytes(b"media")
     add_video(db_session, "c", status="CANCELLED", job_status="CANCELLED", path=str(source))
@@ -282,8 +284,8 @@ def test_library_filters(client, db_session):
 
 
 def test_search_words_drop_operators():
-    assert main.search_words("  Réunion & budget:* | 'x' ") == ["réunion", "budget", "x"]
-    assert main.search_words(None) == []
+    assert library_routes.search_words("  Réunion & budget:* | 'x' ") == ["réunion", "budget", "x"]
+    assert library_routes.search_words(None) == []
 
 
 # --- n°17: tags -------------------------------------------------------------------------
@@ -338,7 +340,7 @@ def test_streamed_answer_arrives_in_pieces_then_is_saved(client, db_session, mon
         for piece in ["Le budget ", "est validé ", "[00:00:00]."]:
             yield piece
 
-    monkeypatch.setattr(main, "stream_chat", fake_stream)
+    patch_api(monkeypatch, "stream_chat", fake_stream)
     response = client.post("/videos/v/chat/stream", json={"question": "Et le budget ?"})
 
     assert response.status_code == 200
@@ -362,7 +364,7 @@ def test_streamed_answer_failure_keeps_the_partial_answer(client, db_session, mo
         yield "Début"
         raise ConnectionError("Ollama stopped")
 
-    monkeypatch.setattr(main, "stream_chat", failing_stream)
+    patch_api(monkeypatch, "stream_chat", failing_stream)
     events = sse_events(client.post("/videos/v/chat/stream", json={"question": "Q ?"}).text)
     assert events[-1] == ("error", {"detail": "Assistant indisponible, réessayez ultérieurement", "saved": True})
     with db_session() as db:
@@ -377,7 +379,7 @@ def test_streamed_answer_failure_without_output_saves_nothing(client, db_session
         raise ConnectionError("Ollama stopped")
         yield  # pragma: no cover
 
-    monkeypatch.setattr(main, "stream_chat", failing_stream)
+    patch_api(monkeypatch, "stream_chat", failing_stream)
     events = sse_events(client.post("/videos/v/chat/stream", json={"question": "Q ?"}).text)
     assert events[-1][0] == "error" and events[-1][1]["saved"] is False
     with db_session() as db:

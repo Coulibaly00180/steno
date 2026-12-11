@@ -1,5 +1,6 @@
 from app import main
 from app.models import Video, VideoChatMessage
+from tests.api_patch import patch_api
 
 
 def create_video(session, uploads_dir, *, transcript="[00:01:23] Le modèle recommandé est le PC Alpha."):
@@ -31,7 +32,7 @@ def test_question_answer_is_persisted_with_video_history(client, upload_environm
         captured.update(question=question, context=context, history=history)
         return "Le PC Alpha est recommandé à 00:01:23."
 
-    monkeypatch.setattr(main, "answer_video_question", fake_answer)
+    patch_api(monkeypatch, "answer_video_question", fake_answer)
 
     response = client.post(f"/videos/{video_id}/chat/messages", json={"question": "Quel modèle est recommandé ?"})
 
@@ -63,7 +64,7 @@ def test_question_requires_a_transcript(client, upload_environment):
 def test_model_failure_does_not_store_an_orphan_question(client, upload_environment, monkeypatch):
     session, uploads_dir = upload_environment
     video_id = create_video(session, uploads_dir)
-    monkeypatch.setattr(main, "answer_video_question", lambda *_, **__: (_ for _ in ()).throw(ConnectionError("offline")))
+    patch_api(monkeypatch, "answer_video_question", lambda *_, **__: (_ for _ in ()).throw(ConnectionError("offline")))
 
     response = client.post(f"/videos/{video_id}/chat/messages", json={"question": "Question"})
 

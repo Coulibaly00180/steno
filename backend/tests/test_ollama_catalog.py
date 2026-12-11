@@ -4,7 +4,8 @@ from pathlib import Path
 import httpx
 import pytest
 
-from app import main, ollama_catalog
+from app import ollama_catalog
+from tests.api_patch import patch_api
 
 HERE = Path(__file__).parent
 LIBRARY = (HERE / "ollama_library.html").read_text(encoding="utf-8")
@@ -92,10 +93,10 @@ def test_a_model_is_checked_in_the_registry(monkeypatch, status, expected):
 
 def test_the_catalog_routes(client, monkeypatch):
     redis = FakeRedis()
-    monkeypatch.setattr(main, "_catalog_redis", lambda: redis)
+    patch_api(monkeypatch, "_catalog_redis", lambda: redis)
     monkeypatch.setattr(ollama_catalog, "_fetch", lambda url: TAGS if url.endswith("/tags") else LIBRARY)
-    monkeypatch.setattr(main, "_installed_models", lambda: [{"name": "qwen3:8b"}, {"name": "qwen3:4b"}])
-    monkeypatch.setattr(main, "_redis_json", lambda key: {"memory_total_mb": 16303})
+    patch_api(monkeypatch, "_installed_models", lambda: [{"name": "qwen3:8b"}, {"name": "qwen3:4b"}])
+    patch_api(monkeypatch, "_redis_json", lambda key: {"memory_total_mb": 16303})
     catalog = client.get("/models/catalog").json()
     names = [model["name"] for model in catalog["models"]]
     # kimi-k2.6 runs only in Ollama's cloud: of no use to Sténo.

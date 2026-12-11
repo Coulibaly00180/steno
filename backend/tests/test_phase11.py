@@ -14,6 +14,7 @@ from tests.test_phase4 import add_video
 from tests.test_phase7 import MODULES, make_session
 from app.routes import access as access_routes, clips as clips_routes, quality as quality_routes
 from tests.test_upload import SuccessfulQueue
+from tests.api_patch import patch_api
 
 REAL_LOAD = auth.load
 DAY = datetime(2026, 9, 14, 9, 0, tzinfo=timezone.utc)
@@ -33,7 +34,7 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(main.settings, "data_dir", tmp_path / "data")
     for folder in ("uploads", "audio", "exports"):
         (tmp_path / "data" / folder).mkdir(parents=True)
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     monkeypatch.setattr(quality, "Queue", SuccessfulQueue)
     monkeypatch.setattr(clips_routes, "Queue", SuccessfulQueue)
     return session

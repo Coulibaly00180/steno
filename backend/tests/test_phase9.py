@@ -10,6 +10,9 @@ from app.models import Entity, EntityMention, LibraryConversation, LibraryMessag
 from tests.test_phase4 import add_video, sse_events
 from tests.test_phase7 import MODULES, make_media, make_session
 from tests.test_upload import SuccessfulQueue
+from tests.api_patch import patch_api
+from app import status
+from app import models as app_models
 
 
 @pytest.fixture
@@ -21,7 +24,7 @@ def env(monkeypatch, tmp_path):
     for folder in ("uploads", "audio", "exports"):
         (tmp_path / "data" / folder).mkdir(parents=True)
     monkeypatch.setattr(main.settings, "embedding_model", "test-embed")
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     ai_models.forget()
     yield session
     ai_models.forget()
@@ -155,7 +158,7 @@ def test_a_corrected_transcript_is_read_again(client, env, monkeypatch, no_entit
     add_video(env, "v", MEETING)
     worker.extract_video_entities("v")
     with env() as db:
-        segment_id = db.query(main.TranscriptSegment).filter_by(video_id="v").first().id
+        segment_id = db.query(app_models.TranscriptSegment).filter_by(video_id="v").first().id
     client.patch(f"/videos/v/segments/{segment_id}", json={"text": "Bonjour, je suis Claire Martinez."})
     assert no_entity_jobs == ["v"]
     with env() as db:
@@ -167,11 +170,11 @@ def test_the_entities_job_and_the_catch_up(env, monkeypatch, no_entity_jobs):
     add_video(env, "old", MEETING)
     add_video(env, "new", MEETING)
     with env() as db:
-        db.add(main.ProcessingJob(id="j", video_id="new", kind="ENTITIES", stage="QUEUED", status="QUEUED", progress=0))
+        db.add(app_models.ProcessingJob(id="j", video_id="new", kind="ENTITIES", stage="QUEUED", status="QUEUED", progress=0))
         db.commit()
     worker.run_entities("j")
     with env() as db:
-        assert db.get(main.ProcessingJob, "j").status == "COMPLETED"
+        assert db.get(app_models.ProcessingJob, "j").status == "COMPLETED"
     worker.enqueue_missing_entities()
     assert no_entity_jobs == ["old"]
 
@@ -183,11 +186,11 @@ def test_a_failed_extraction_is_recorded(client, env, monkeypatch):
     monkeypatch.setattr(llm, "extract_entities", broken)
     add_video(env, "v", MEETING)
     with env() as db:
-        db.add(main.ProcessingJob(id="j", video_id="v", kind="ENTITIES", stage="QUEUED", status="QUEUED", progress=0))
+        db.add(app_models.ProcessingJob(id="j", video_id="v", kind="ENTITIES", stage="QUEUED", status="QUEUED", progress=0))
         db.commit()
     worker.run_entities("j")
     with env() as db:
-        assert db.get(main.ProcessingJob, "j").status == "FAILED" and db.get(VideoEntityState, "v").status == "FAILED"
+        assert db.get(app_models.ProcessingJob, "j").status == "FAILED" and db.get(VideoEntityState, "v").status == "FAILED"
     assert client.get("/entities/progress").json() == {"videos": 1, "ready": 0, "failed": 1, "waiting": 0}
     # A background job never becomes "the video's job".
     assert client.get("/videos/v").json()["job"] is None
@@ -223,7 +226,7 @@ def indexed_library(session):
 
 def test_hybrid_search_adds_videos_close_in_meaning(client, env, monkeypatch):
     indexed_library(env)
-    monkeypatch.setattr(main, "SEMANTIC_MAX_DISTANCE", 0.9)
+    patch_api(monkeypatch, "SEMANTIC_MAX_DISTANCE", 0.9)
     # "conseil vélos": no video has both words, but each is close to part of it.
     response = client.get("/videos?q=conseil vélos")
     assert response.headers["X-Search-Mode"] == "hybrid"
@@ -243,7 +246,7 @@ def test_far_passages_are_not_results(client, env):
 
 def test_a_video_found_by_meaning_only_shows_its_passage(client, env, monkeypatch):
     indexed_library(env)
-    monkeypatch.setattr(main, "SEMANTIC_MAX_DISTANCE", 0.9)
+    patch_api(monkeypatch, "SEMANTIC_MAX_DISTANCE", 0.9)
     # "cyclables" is in the passage, but the library search sees whole words only: "cyclable" is not.
     row = next(row for row in client.get("/videos?q=cyclable vélos électriques").json() if row["id"] == "velo")
     assert row["snippet"]["text"].startswith("Les pistes cyclables")
@@ -255,7 +258,7 @@ def test_search_falls_back_to_words_without_embeddings(client, env, monkeypatch)
     def down(texts, on_batch=None):
         raise ConnectionError("Ollama down")
 
-    monkeypatch.setattr(main, "embed_texts", down)
+    patch_api(monkeypatch, "embed_texts", down)
     response = client.get("/videos?q=budget")
     assert response.headers["X-Search-Mode"] == "exact" and [row["id"] for row in response.json()] == ["budget"]
 
@@ -273,7 +276,7 @@ def test_saved_searches(client, env):
 # --- n°18: conversations -------------------------------------------------------------------------
 
 def conversation(session, cid="c", title="Budget ?", answer="Le budget est voté [1].", feedback=None):
-    now = main.utcnow()
+    now = app_models.utcnow()
     with session() as db:
         db.add(LibraryConversation(id=cid, title=title, scope="tag « Finance »", video_ids=json.dumps(["budget"]), created_at=now, updated_at=now))
         db.flush()
@@ -281,7 +284,7 @@ def conversation(session, cid="c", title="Budget ?", answer="Le budget est voté
         db.add(LibraryMessage(
             id=f"{cid}-a", conversation_id=cid, role="assistant", content=answer, feedback=feedback,
             sources=json.dumps([{"n": 1, "video_id": "budget", "title": "Conseil.mp4", "start_seconds": 754.0, "end_seconds": 800.0}]),
-            created_at=main.utcnow(),
+            created_at=app_models.utcnow(),
         ))
         db.commit()
 
@@ -348,8 +351,8 @@ def ollama(monkeypatch):
                     "prompt_eval_duration": 0.1e9, "total_duration": 4.2e9, "response": "Le budget déborde de 12 %."}
         return {}
 
-    monkeypatch.setattr(main, "_ollama", fake)
-    monkeypatch.setattr(main, "_redis_json", lambda key: {"name": "RTX 5080", "memory_total_mb": 16303, "memory_used_mb": 9000, "whisper_device": "cuda"} if key == main.GPU_KEY else None)
+    patch_api(monkeypatch, "_ollama", fake)
+    patch_api(monkeypatch, "_redis_json", lambda key: {"name": "RTX 5080", "memory_total_mb": 16303, "memory_used_mb": 9000, "whisper_device": "cuda"} if key == status.GPU_KEY else None)
     return calls
 
 
@@ -413,12 +416,12 @@ class FakeRedis:
 def test_the_whisper_speed_test_runs_in_the_live_service(client, env, monkeypatch):
     redis = FakeRedis()
     monkeypatch.setattr(main.Redis, "from_url", lambda *args, **kwargs: redis)
-    monkeypatch.setattr(main, "_redis_json", lambda key: json.loads(redis.get(key)) if redis.get(key) else None)
+    patch_api(monkeypatch, "_redis_json", lambda key: json.loads(redis.get(key)) if redis.get(key) else None)
     assert client.post("/models/whisper/benchmark", json={"name": "small"}).status_code == 409  # no video yet
     source = make_media(main.settings.uploads_dir / "v.mp4", seconds=3)
     add_video(env, "v", MEETING, name="Réunion.mp4")
     with env() as db:
-        db.get(main.Video, "v").path = str(source)
+        db.get(app_models.Video, "v").path = str(source)
         db.commit()
     assert client.post("/models/whisper/benchmark", json={"name": "enormous"}).status_code == 422
     request = client.post("/models/whisper/benchmark", json={"name": "small"}).json()
