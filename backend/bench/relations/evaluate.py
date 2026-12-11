@@ -205,6 +205,53 @@ def deep(cache: dict) -> dict:
     return results
 
 
+# --- suggested tags (feuille de route n° 4, phase 2, lot E) --------------------------------------------
+
+
+def suggested_tags() -> dict:
+    """The 30 recordings in the order of a real library (topics interleaved), every suggestion accepted.
+
+    « cold »: each recording alone, no library tags shown. « warm »: the tags accepted so far are shown,
+    as in the application. A good tag is shared within a topic and not across topics.
+    """
+    import time
+    from app import tag_suggestions
+
+    corpus = load(CORPUS, {"videos": {}})["videos"]
+    by_cluster: dict[str, list[dict]] = {}
+    for brief in briefs():
+        by_cluster.setdefault(brief["cluster"], []).append(brief)
+    order = [brief for group in itertools.zip_longest(*by_cluster.values()) for brief in group if brief]
+    results = {}
+    for mode in ("cold", "warm"):
+        known: list[str] = []
+        tags: dict[str, list[str]] = {}
+        seconds = []
+        for brief in order:
+            begin = time.perf_counter()
+            raw = tag_suggestions.ask(transcript(corpus[brief["id"]]["lines"]), known if mode == "warm" else [])
+            seconds.append(time.perf_counter() - begin)
+            names = tag_suggestions.clean(raw, known)
+            tags[brief["id"]] = names
+            known += [name for name in names if name not in known]
+            print(f"{mode} {brief['cluster']:8} {brief['id']}: {', '.join(names) or '(aucune)'}  [{', '.join(raw)}]", flush=True)
+        cluster = {brief["id"]: brief["cluster"] for brief in order}
+        folded = {vid: {tag_suggestions._fold(name) for name in names} for vid, names in tags.items()}
+        within = sum(any(folded[vid] & folded[other] for other in folded if other != vid and cluster[other] == cluster[vid]) for vid in folded)
+        across = sum(any(folded[vid] & folded[other] for other in folded if cluster[other] != cluster[vid]) for vid in folded)
+        distinct = len({name for names in folded.values() for name in names})
+        row = {
+            "videos": len(folded), "shares_within_topic": within, "shares_across_topics": across,
+            "distinct_tags": distinct, "tags_per_video": round(sum(map(len, folded.values())) / len(folded), 2),
+            "seconds_median": round(sorted(seconds)[len(seconds) // 2], 2), "seconds_max": round(max(seconds), 2), "tags": tags,
+        }
+        results[mode] = row
+        print(f"\n{mode} : {within}/{len(folded)} partagent une étiquette avec leur sujet, {across}/{len(folded)} avec un autre sujet ; "
+              f"{distinct} étiquettes différentes, {row['tags_per_video']} par vidéo ; {row['seconds_median']} s par appel "
+              f"(max {row['seconds_max']} s)\n", flush=True)
+    return results
+
+
 # --- scoring -------------------------------------------------------------------------------------------
 
 
@@ -275,11 +322,16 @@ def report(label: str, result: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["generate", "features", "score", "grid", "deep"])
+    parser.add_argument("command", choices=["generate", "features", "score", "grid", "deep", "tags"])
     parser.add_argument("--json", help="write the results there")
     args = parser.parse_args()
     if args.command == "generate":
         generate()
+        return
+    if args.command == "tags":
+        result = suggested_tags()
+        if args.json:
+            save(Path(args.json), result)
         return
     cache = features()
     if args.command == "deep":

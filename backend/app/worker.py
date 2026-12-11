@@ -38,7 +38,7 @@ from .storage import StorageError, can_compact, compact_to_audio, delete_media
 from .gpu_slot import transcription_slot
 from .transcription import StallWatchdog, transcribe_windows
 from .utils import ffprobe_duration, split_text, timestamp
-from . import actions, ai_models, clips, entities, relations, sides, stage_times, url_import
+from . import actions, ai_models, clips, entities, relations, sides, stage_times, tag_suggestions, url_import
 
 _whisper_model = None
 
@@ -600,8 +600,27 @@ def extract_video_actions(video_id: str) -> int:
     return added
 
 
+def suggest_video_tags(video_id: str) -> int:
+    """Tags proposed for the latest summary (feuille de route n° 4, phase 2, lot E); returns how many wait."""
+    with SessionLocal() as db:
+        video = db.get(Video, video_id)
+        if not video or not video.summaries:
+            return 0
+        source = video.summaries[-1].content_markdown
+        known = tag_suggestions.known_tags(db)
+    raw = tag_suggestions.ask(source, known)
+    with SessionLocal() as db:
+        video = db.get(Video, video_id)
+        if video is None:
+            return 0
+        names = tag_suggestions.clean(raw, known, excluded=tag_suggestions.excluded_for(db, video))
+        count = tag_suggestions.replace_pending(db, video_id, names)
+        db.commit()
+    return count
+
+
 def _actions_after_summary(job_id: str, video_id: str) -> None:
-    """A bonus of the summary: a failure never fails the video (the summary keeps its own list)."""
+    """Bonuses of the summary, actions then suggested tags: a failure never fails the video."""
     set_job(job_id, stage="EXTRACTING_ACTIONS", progress=94)
     try:
         extract_video_actions(video_id)
@@ -609,6 +628,12 @@ def _actions_after_summary(job_id: str, video_id: str) -> None:
         raise
     except Exception:
         logger.warning("Action extraction failed for video %s", video_id, exc_info=True)
+    try:
+        suggest_video_tags(video_id)
+    except JobCancelled:
+        raise
+    except Exception:
+        logger.warning("Tag suggestion failed for video %s", video_id, exc_info=True)
 
 
 def _write_exports(job_id: str, video_id: str) -> None:
