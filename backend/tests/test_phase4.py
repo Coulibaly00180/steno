@@ -13,6 +13,8 @@ from app.models import Passage, ProcessingJob, TranscriptSegment, Video, VideoIn
 from app.queue_info import queue_snapshot
 from app.retrieval import Hit, build_passages, merge_hits, retrieval_query, search, transcript_hash
 from tests.conftest import fake_embedding
+from tests.api_patch import patch_api
+from app.routes import library_chat as library_chat_routes
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 # A long talk: the 3rd hour speaks about fault injection on a Bluetooth tracker.
@@ -34,7 +36,7 @@ def db_session(monkeypatch, tmp_path):
 
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
-    monkeypatch.setattr(main, "SessionLocal", session)
+    patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker, "SessionLocal", session)
     monkeypatch.setattr(main.settings, "data_dir", tmp_path)
     monkeypatch.setattr(worker.settings, "data_dir", tmp_path)
@@ -232,7 +234,7 @@ def test_index_jobs_are_not_the_videos_job(client, db_session):
 
 def test_correction_marks_the_index_stale_and_queues_a_new_one(client, db_session, monkeypatch):
     queued = []
-    monkeypatch.setattr(main, "enqueue_index_job", queued.append)
+    patch_api(monkeypatch, "enqueue_index_job", queued.append)
     add_video(db_session, "v", [(0.0, 5.0, "Bonjour")])
     worker.index_video("v")
     assert client.patch("/videos/v/segments/1", json={"text": "Bonsoir"}).status_code == 200
@@ -243,7 +245,7 @@ def test_correction_marks_the_index_stale_and_queues_a_new_one(client, db_sessio
 
 def test_deleting_a_video_stops_its_running_index(client, db_session, monkeypatch):
     stopped = []
-    monkeypatch.setattr(main, "_stop_rq_job", lambda rq_job_id, *, running: stopped.append((rq_job_id, running)))
+    patch_api(monkeypatch, "_stop_rq_job", lambda rq_job_id, *, running: stopped.append((rq_job_id, running)))
     add_video(db_session, "v", [(0.0, 5.0, "Bonjour")])
     with db_session() as db:
         db.add(ProcessingJob(id="index", video_id="v", kind="INDEX", status="RUNNING", stage="INDEXING", progress=10, rq_job_id="rq-index"))
@@ -267,7 +269,7 @@ def test_a_question_on_the_third_hour_reads_the_third_hour(client, db_session, m
     add_video(db_session, "talk", talk_segments())
     worker.index_video("talk")
     contexts = []
-    monkeypatch.setattr(main, "answer_video_question", lambda question, context, history, **_: contexts.append(context) or "Réponse")
+    patch_api(monkeypatch, "answer_video_question", lambda question, context, history, **_: contexts.append(context) or "Réponse")
 
     response = client.post("/videos/talk/chat/messages", json={"question": "What about the fault injection on the Bluetooth tracker firmware?"})
 
@@ -281,7 +283,7 @@ def test_a_question_on_the_third_hour_reads_the_third_hour(client, db_session, m
 def test_without_index_a_long_video_still_answers_from_its_start(client, db_session, monkeypatch):
     add_video(db_session, "talk", talk_segments())
     contexts = []
-    monkeypatch.setattr(main, "answer_video_question", lambda question, context, history, **_: contexts.append(context) or "Réponse")
+    patch_api(monkeypatch, "answer_video_question", lambda question, context, history, **_: contexts.append(context) or "Réponse")
     assert client.post("/videos/talk/chat/messages", json={"question": "Fault injection?"}).status_code == 200
     assert "Transcription tronquée" in contexts[0]
 
@@ -308,7 +310,7 @@ def test_library_question_cites_numbered_passages_from_several_videos(client, db
         prompts.append(prompt)
         yield "Le budget est voté [1][2]."
 
-    monkeypatch.setattr(main, "stream_chat", fake_stream)
+    patch_api(monkeypatch, "stream_chat", fake_stream)
     response = client.post("/library/chat/stream", json={
         "question": "Que dit-on du budget ?", "video_ids": ["budget", "velo", "pending", "unknown"],
     })
@@ -321,7 +323,7 @@ def test_library_question_cites_numbered_passages_from_several_videos(client, db
     videos = {source["video_id"] for source in sources["sources"]}
     assert videos == {"budget", "velo"}
     # At most LIBRARY_PASSAGES_PER_VIDEO passages of one video, before merging.
-    assert sum(1 for s in sources["sources"] if s["video_id"] == "budget") <= main.LIBRARY_PASSAGES_PER_VIDEO
+    assert sum(1 for s in sources["sources"] if s["video_id"] == "budget") <= library_chat_routes.LIBRARY_PASSAGES_PER_VIDEO
     assert [s["n"] for s in sources["sources"]] == list(range(1, len(sources["sources"]) + 1))
     done = events[-1][1]
     assert events[-1][0] == "done" and (done["answer"], done["conversation_id"]) == ("Le budget est voté [1][2].", sources["conversation_id"])

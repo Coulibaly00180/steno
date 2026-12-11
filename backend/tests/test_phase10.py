@@ -16,6 +16,8 @@ from tests.test_phase4 import add_video
 from tests.test_phase7 import MODULES, make_session
 from tests.test_transcription import RATE, silence, tone, write_wav
 from tests.test_upload import SuccessfulQueue
+from tests.api_patch import patch_api
+from app import models as app_models
 
 MEETING_DAY = datetime(2026, 9, 21, 9, 0, tzinfo=timezone.utc)  # a Monday
 MEETING = [
@@ -44,7 +46,7 @@ def env(monkeypatch, tmp_path):
     for folder in ("uploads", "audio", "exports"):
         (tmp_path / "data" / folder).mkdir(parents=True)
     monkeypatch.setattr(main.settings, "embedding_model", "test-embed")
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     return session
 
 
@@ -265,11 +267,11 @@ def test_a_failed_extraction_never_fails_the_video(env, monkeypatch):
 
     monkeypatch.setattr(actions, "extract", broken)
     with env() as db:
-        db.add(main.ProcessingJob(id="j", video_id="v", kind="SUMMARY", stage="SUMMARIZING_FINAL", status="RUNNING", progress=90))
+        db.add(app_models.ProcessingJob(id="j", video_id="v", kind="SUMMARY", stage="SUMMARIZING_FINAL", status="RUNNING", progress=90))
         db.commit()
     worker._actions_after_summary("j", "v")
     with env() as db:
-        assert db.get(main.ProcessingJob, "j").stage == "EXTRACTING_ACTIONS"
+        assert db.get(app_models.ProcessingJob, "j").stage == "EXTRACTING_ACTIONS"
 
 
 def test_ics_lines_are_folded():

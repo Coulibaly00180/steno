@@ -3,10 +3,14 @@ import asyncio
 
 import pytest
 
-from app import main, worker
+from app import worker
 from app.models import LibraryConversation, LibraryMessage, VideoChatMessage
 from app.schemas import ChatQuestion, LibraryQuestion
 from tests.test_phase4 import add_video, db_session, sse_events  # noqa: F401  (fixture reused)
+from tests.api_patch import patch_api
+from app.routes import library_chat as library_chat_routes
+from app.routes import chat as chat_routes
+from app import models as app_models
 
 
 def two_indexed_videos(session):
@@ -23,7 +27,7 @@ def fake_stream(monkeypatch, *pieces, then=None):
         if then:
             await then()
 
-    monkeypatch.setattr(main, "stream_chat", stream)
+    patch_api(monkeypatch, "stream_chat", stream)
 
 
 # --- n°19: conversations are kept -------------------------------------------------------------
@@ -70,7 +74,7 @@ def test_a_failed_library_answer_keeps_its_partial_text(client, db_session, monk
         yield "Le budget"
         raise ConnectionError("stopped")
 
-    monkeypatch.setattr(main, "stream_chat", failing)
+    patch_api(monkeypatch, "stream_chat", failing)
     events = sse_events(client.post("/library/chat/stream", json={"question": "Budget ?", "video_ids": ["budget"]}).text)
     assert events[-1][1]["saved"] is True
     with db_session() as db:
@@ -85,7 +89,7 @@ def test_a_library_conversation_without_any_answer_is_not_kept(client, db_sessio
         raise ConnectionError("down")
         yield  # pragma: no cover
 
-    monkeypatch.setattr(main, "stream_chat", failing)
+    patch_api(monkeypatch, "stream_chat", failing)
     events = sse_events(client.post("/library/chat/stream", json={"question": "Budget ?", "video_ids": ["budget"]}).text)
     assert events[-1][1]["saved"] is False
     with db_session() as db:
@@ -103,7 +107,7 @@ def test_leaving_a_video_chat_mid_answer_keeps_the_written_part(db_session, monk
     fake_stream(monkeypatch, "Le budget ", "est validé", then=forever)
 
     async def read_two_pieces_then_leave():
-        response = await main.stream_video_answer("v", ChatQuestion(question="Et le budget ?"))
+        response = await chat_routes.stream_video_answer("v", ChatQuestion(question="Et le budget ?"))
         stream = response.body_iterator
         await stream.__anext__()
         await stream.__anext__()
@@ -126,7 +130,7 @@ def test_leaving_a_library_answer_mid_way_keeps_it_and_the_conversation(db_sessi
     fake_stream(monkeypatch, "Selon [1]", then=forever)
 
     async def read_then_leave():
-        response = await main.stream_library_answer(LibraryQuestion(question="Budget ?", video_ids=["budget"]))
+        response = await library_chat_routes.stream_library_answer(LibraryQuestion(question="Budget ?", video_ids=["budget"]))
         stream = response.body_iterator
         await stream.__anext__()  # sources
         await stream.__anext__()  # first piece
@@ -148,7 +152,7 @@ def test_leaving_before_any_word_keeps_nothing(db_session, monkeypatch):
     fake_stream(monkeypatch, then=forever)
 
     async def read_sources_then_leave():
-        response = await main.stream_library_answer(LibraryQuestion(question="Budget ?", video_ids=["budget"]))
+        response = await library_chat_routes.stream_library_answer(LibraryQuestion(question="Budget ?", video_ids=["budget"]))
         stream = response.body_iterator
         await stream.__anext__()
         await stream.aclose()
@@ -238,7 +242,7 @@ def test_report_annex_can_be_original_translation_or_none(client, db_session, mo
 def test_report_without_translation_refuses_the_translated_annex(client, db_session, monkeypatch, tmp_path):
     translated_meeting(db_session, monkeypatch, tmp_path)
     with db_session() as db:
-        db.get(main.Video, "m").translated_text = None
+        db.get(app_models.Video, "m").translated_text = None
         db.commit()
     assert client.get("/videos/m/exports/report.docx?transcript=translation").status_code == 404
 
@@ -246,15 +250,15 @@ def test_report_without_translation_refuses_the_translated_annex(client, db_sess
 def test_renaming_or_merging_a_speaker_updates_the_translation_too(client, db_session, monkeypatch, tmp_path):
     translated_meeting(db_session, monkeypatch, tmp_path)
     with db_session() as db:
-        ids = [s.id for s in db.get(main.Video, "m").speakers]
+        ids = [s.id for s in db.get(app_models.Video, "m").speakers]
     client.put(f"/videos/m/speakers/{ids[1]}", json={"name": "Marie"})
     with db_session() as db:
-        text = db.get(main.Video, "m").translated_text
+        text = db.get(app_models.Video, "m").translated_text
         assert "[00:00:06] Marie : I propose" in text and "Intervenant 2 :" not in text
         assert "[00:00:12] Somebody said : this is not a speaker." in text
     client.post(f"/videos/m/speakers/{ids[1]}/merge", json={"into": ids[0]})
     with db_session() as db:
-        text = db.get(main.Video, "m").translated_text
+        text = db.get(app_models.Video, "m").translated_text
         assert "[00:00:06] Intervenant 1 : I propose" in text and "Marie :" not in text
     srt = (tmp_path / "exports" / "m" / "translation.srt").read_text(encoding="utf-8")
     assert "Intervenant 1 : I propose" in srt
@@ -263,7 +267,7 @@ def test_renaming_or_merging_a_speaker_updates_the_translation_too(client, db_se
 # --- n°17: snippets around the matched words ------------------------------------------------------
 
 def test_snippet_is_clean_located_and_timed():
-    from app.main import build_snippet
+    from app.routes.library import build_snippet
 
     fragment = "[00:00:00] Bonjour à tous\n[00:01:30] Le budget annuel est validé par Marie"
     match = fragment.index("budget") + 1
@@ -275,7 +279,7 @@ def test_snippet_is_clean_located_and_timed():
 
 
 def test_snippet_cut_inside_a_word_gets_ellipses_and_shifted_ranges():
-    from app.main import SNIPPET_LENGTH, build_snippet
+    from app.routes.library import SNIPPET_LENGTH, build_snippet
 
     fragment = "rtaine phrase [00:05:00] avec le mot budget au milieu " + "x" * SNIPPET_LENGTH
     snippet = build_snippet(fragment[:SNIPPET_LENGTH], 500, fragment.index("budget"), ["budget"], "translation")

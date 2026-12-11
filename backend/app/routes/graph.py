@@ -7,7 +7,7 @@ from sqlalchemy.orm import load_only, selectinload
 
 from .. import relations
 from ..db import SessionLocal
-from ..main import TAG_MAX_CHARS, _video_or_404
+from .common import TAG_MAX_CHARS, _video_or_404
 from ..models import Entity, MeetingSeries, Tag, Video, VideoLink
 
 router = APIRouter()

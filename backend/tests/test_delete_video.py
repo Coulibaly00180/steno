@@ -1,6 +1,5 @@
 import uuid
 
-from app import main
 from app.models import ProcessingJob, Video
 
 

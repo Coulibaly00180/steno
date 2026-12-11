@@ -15,6 +15,7 @@ from app.db import Base
 from app.diarization import Turn
 from app.llm import ChunkSummary
 from app.models import ProcessingJob, Recording, Speaker, TranscriptSegment, Video
+from tests.api_patch import patch_api
 
 RATE = 16000
 
@@ -167,7 +168,7 @@ def environment(monkeypatch, tmp_path):
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(worker, "SessionLocal", session)
-    monkeypatch.setattr(main, "SessionLocal", session)
+    patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker.settings, "data_dir", tmp_path)
     monkeypatch.setattr(worker, "translate_chunk", lambda text, language, **_: text)
     monkeypatch.setattr(worker, "summarize_chunk", lambda text, language, **_: ChunkSummary(f"Résumé: {text}"))
@@ -262,9 +263,9 @@ def test_rediarizing_needs_the_stereo_source(environment, tmp_path):
 def test_a_two_sided_recording_becomes_a_two_sided_video(environment, tmp_path, monkeypatch):
     monkeypatch.setattr(main.settings, "data_dir", tmp_path)
     queued = {}
-    monkeypatch.setattr(main, "create_import", lambda destination, name, options, video_id, layout=None: queued.update(
+    patch_api(monkeypatch, "create_import", lambda destination, name, options, video_id, layout=None: queued.update(
         layout=layout) or SimpleNamespace())
-    monkeypatch.setattr(main, "_remux_recording", lambda source, destination: destination.write_bytes(source.read_bytes()))
+    patch_api(monkeypatch, "_remux_recording", lambda source, destination: destination.write_bytes(source.read_bytes()))
     client = TestClient(main.app)
     created = client.post("/recordings", json={"title": "Appel", "mime_type": "audio/webm;codecs=opus", "sides": True}).json()
     assert created["sides"] is True
@@ -331,7 +332,7 @@ def test_the_import_form_sets_the_tracks(client, upload_environment, monkeypatch
     from tests.test_upload import SuccessfulQueue
 
     session, _ = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     files = {"file": ("appel.mkv", b"media", "video/x-matroska")}
     assert client.post("/videos", files=files, data={"sides": "1;1"}).status_code == 422
     assert client.post("/videos", files=files, data={"sides": "piste 2"}).status_code == 422

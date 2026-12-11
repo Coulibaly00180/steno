@@ -409,7 +409,7 @@ Les médias longs (6 h) restent le cas nominal. Une seconde de coût fixe n'y co
 | 1 — Le coût fixe de chaque traitement | livrée (2026-12-11) : préchargement d'Ollama pendant la transcription d'un média court, `docs/specs/cout-fixe.md` |
 | 2 — Images Docker plus légères | livrée en partie (2026-12-11) : `web` ÷ 4,4, images légères − 0,84 Go sur une copie neuve (− 1,26 Go sur le poste) ; ffmpeg statique écarté, `docs/specs/images-legeres.md` |
 | 3 — Tests plus rapides | à faire |
-| 4 — Découper `main.py` | à faire |
+| 4 — Découper `main.py` | **livrée** le 2026-12-12 (`docs/specs/decouper-main.md`) : `main.py` de 3 273 à 160 lignes, 14 nouveaux modules dans `app/routes/`, schéma OpenAPI identique, aucune valeur attendue modifiée dans les tests ; faite avant la phase 3, à la demande de l'utilisateur |
 
 ### Carte des dépendances
 
@@ -461,6 +461,8 @@ Phase 4 — main.py ─────> (après la phase 3)
 - **Risques** : des tests qui dépendent de l'ordre d'exécution, révélés par le parallélisme.
 
 ### Phase 4 — Découper `main.py` (recommandée, après la phase 3)
+
+> Livrée le 2026-12-12, avant la phase 3 : `docs/specs/decouper-main.md`.
 
 - **Objectif** : un fichier par domaine, comme les routeurs récents, pour qu'une modification ne demande plus de parcourir 3 278 lignes.
 - **Livrables** :

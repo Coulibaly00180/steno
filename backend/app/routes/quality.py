@@ -4,7 +4,7 @@ from sqlalchemy import desc, select
 
 from .. import ai_models, app_settings, quality, stage_times
 from ..db import SessionLocal
-from ..main import _stop_rq_job
+from .common import _stop_rq_job
 from ..models import QualityRun, utcnow
 from ..schemas import QualityRunIn, QualitySettings
 

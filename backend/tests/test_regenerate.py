@@ -3,6 +3,9 @@ from app import main
 from app.models import LibraryMessage, VideoChatMessage
 from tests.test_phase4 import add_video, db_session, sse_events  # noqa: F401  (fixture reused)
 from tests.test_phase6 import two_indexed_videos
+from tests.api_patch import patch_api
+from app.routes import common as common_routes
+from app import llm
 
 
 def scripted_stream(monkeypatch, answers: list[str | None]):
@@ -16,7 +19,7 @@ def scripted_stream(monkeypatch, answers: list[str | None]):
             raise ConnectionError("down")
         yield text
 
-    monkeypatch.setattr(main, "stream_chat", stream)
+    patch_api(monkeypatch, "stream_chat", stream)
     return calls
 
 
@@ -42,7 +45,7 @@ def test_the_latest_video_answer_is_replaced_by_a_new_one(client, db_session, mo
     prompt, temperature = calls[-1]
     # The answer being replaced is not shown to the model; the earlier exchange is.
     assert "Réponse à régénérer." not in prompt and "Première réponse." in prompt
-    assert temperature == main.REGENERATE_TEMPERATURE > main.CHAT_TEMPERATURE
+    assert temperature == common_routes.REGENERATE_TEMPERATURE > llm.CHAT_TEMPERATURE
 
 
 def test_only_the_latest_video_answer_can_be_regenerated(client, db_session, monkeypatch):
@@ -62,7 +65,7 @@ def test_an_unavailable_model_leaves_the_previous_video_answer(client, db_sessio
     client.post("/videos/v/chat/stream", json={"question": "Q ?"})
     last = client.get("/videos/v/chat/messages").json()[-1]
     events = sse_events(client.post(f"/videos/v/chat/messages/{last['id']}/regenerate").text)
-    assert events[-1] == ("error", {"detail": main.ERROR_CHAT_UNAVAILABLE, "saved": False})
+    assert events[-1] == ("error", {"detail": common_routes.ERROR_CHAT_UNAVAILABLE, "saved": False})
     assert chat(db_session) == [("user", "Q ?"), ("assistant", "Réponse gardée.")]
 
 
@@ -84,7 +87,7 @@ def test_the_latest_library_answer_is_replaced_by_a_new_one(client, db_session, 
     assert detail["messages"][-1]["sources"]
     prompt, temperature = calls[-1]
     assert "À remplacer" not in prompt and "Voté [1]." in prompt
-    assert temperature == main.REGENERATE_TEMPERATURE
+    assert temperature == common_routes.REGENERATE_TEMPERATURE
 
 
 def test_only_the_latest_library_answer_can_be_regenerated(client, db_session, monkeypatch):

@@ -1,7 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
-from app import main
 from app.models import Summary, TranscriptSegment, Video
+from tests.api_patch import patch_api
 
 T0 = datetime(2026, 9, 1, tzinfo=timezone.utc)
 
@@ -50,7 +50,7 @@ def test_summaries_are_ordered_by_creation_and_chat_uses_the_latest(client, uplo
         captured["context"] = context
         return "ok"
 
-    monkeypatch.setattr(main, "answer_video_question", fake_answer)
+    patch_api(monkeypatch, "answer_video_question", fake_answer)
     client.post(f"/videos/{video_id}/chat/messages", json={"question": "Et alors ?"})
     assert "Résumé latest" in captured["context"]
     assert "Résumé oldest" not in captured["context"]

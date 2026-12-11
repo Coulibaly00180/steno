@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app import main, worker
 from app.db import Base
+from tests.api_patch import patch_api
 
 FAKE_EMBEDDING_DIMENSIONS = 64
 
@@ -34,7 +35,7 @@ def offline_embeddings(monkeypatch):
     from app import verification
 
     monkeypatch.setattr(worker, "embed_texts", embed)
-    monkeypatch.setattr(main, "embed_texts", embed)
+    patch_api(monkeypatch, "embed_texts", embed)
     monkeypatch.setattr(verification, "embed_texts", embed)
     return calls
 
@@ -52,7 +53,7 @@ def no_relate_jobs(monkeypatch):
     """Related videos (feuille de route n° 4, phase 2): RELATE jobs are recorded instead of using Redis."""
     queued = []
     monkeypatch.setattr(worker, "enqueue_relate_job", queued.append)
-    monkeypatch.setattr(main, "enqueue_relate_job", queued.append)
+    patch_api(monkeypatch, "enqueue_relate_job", queued.append)
     return queued
 
 
@@ -61,7 +62,7 @@ def no_entity_jobs(monkeypatch):
     """Entity extraction (n°16) is queued after many actions: tests record it instead of using Redis."""
     queued = []
     monkeypatch.setattr(worker, "enqueue_entities_job", queued.append)
-    monkeypatch.setattr(main, "enqueue_entities_job", queued.append)
+    patch_api(monkeypatch, "enqueue_entities_job", queued.append)
     return queued
 
 
@@ -118,10 +119,10 @@ def upload_environment(monkeypatch, tmp_path):
     uploads_dir = tmp_path / "uploads"
     uploads_dir.mkdir()
 
-    monkeypatch.setattr(main, "SessionLocal", test_session)
+    patch_api(monkeypatch, "SessionLocal", test_session)
     monkeypatch.setattr(main.settings, "data_dir", tmp_path)
     monkeypatch.setattr(main.settings, "max_upload_bytes", 16)
-    monkeypatch.setattr(main, "ffprobe_duration", lambda _, **__: 1.0)
+    patch_api(monkeypatch, "ffprobe_duration", lambda _, **__: 1.0)
     return test_session, uploads_dir
 
 

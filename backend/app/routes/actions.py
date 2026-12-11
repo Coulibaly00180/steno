@@ -11,7 +11,8 @@ from sqlalchemy import desc, func, select
 
 from .. import actions, notes, verification
 from ..db import SessionLocal
-from ..main import _refuse_if_busy, _video_or_404, search_words
+from .common import _refuse_if_busy, _video_or_404
+from .library import search_words
 from ..models import ActionItem, Summary, Video, utcnow
 from ..schemas import ActionIn
 from ..worker import extract_video_actions as worker_extract_actions

@@ -7,6 +7,7 @@ import pytest
 from app import llm, main, tag_suggestions, worker
 from app.models import ProcessingJob, TagSuggestion, Video
 from tests.test_phase11 import env, meeting  # noqa: F401  (fixture reused)
+from app.routes import common as common_routes
 
 DAY = datetime(2026, 12, 1, tzinfo=timezone.utc)
 
@@ -107,4 +108,4 @@ def test_suggestions_go_with_the_video(client, env, monkeypatch):  # noqa: F811
     assert client.delete("/videos/a").status_code in (200, 204)
     with env() as db:
         assert db.query(TagSuggestion).count() == 0 and db.get(Video, "a") is None
-    assert main.TAG_MAX_CHARS == tag_suggestions.TAG_MAX_CHARS
+    assert common_routes.TAG_MAX_CHARS == tag_suggestions.TAG_MAX_CHARS

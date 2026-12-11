@@ -13,6 +13,7 @@ from app.diarization import Cluster, Turn, assign_speakers, cluster_speakers, nu
 from app.exports import translated_cues
 from app.models import Passage, ProcessingJob, Speaker, Summary, TranscriptSegment, Video, VideoIndex
 from app.reports import Block, Report, build_report, inline_runs, markdown_blocks, pdf_story, render_docx, render_pdf
+from tests.api_patch import patch_api
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 MEETING = [
@@ -33,7 +34,7 @@ def db_session(monkeypatch, tmp_path):
 
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
-    monkeypatch.setattr(main, "SessionLocal", session)
+    patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker, "SessionLocal", session)
     monkeypatch.setattr(main.settings, "data_dir", tmp_path)
     (tmp_path / "audio").mkdir()
@@ -204,7 +205,7 @@ def diarized(db_session, monkeypatch, tmp_path):
     (tmp_path / "audio" / "v.wav").write_bytes(b"wav")
     fake_turns(monkeypatch)
     worker.diarize_video("v")
-    monkeypatch.setattr(main, "enqueue_index_job", lambda video_id: None)
+    patch_api(monkeypatch, "enqueue_index_job", lambda video_id: None)
     with db_session() as db:
         return [s.id for s in db.get(Video, "v").speakers]
 
@@ -260,7 +261,7 @@ def test_detecting_speakers_queues_a_job(client, db_session, monkeypatch):
     main.settings.audio_dir.mkdir(parents=True, exist_ok=True)
     (main.settings.audio_dir / "v.wav").write_bytes(b"RIFF")
 
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     response = client.post("/videos/v/speakers/detect", json={"num_speakers": 4})
     assert response.status_code == 200 and response.json()["kind"] == "DIARIZE"
     with db_session() as db:
@@ -275,7 +276,7 @@ def test_upload_validates_the_number_of_speakers(client, upload_environment, mon
     from tests.test_upload import SuccessfulQueue
 
     session, _ = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     files = {"file": ("clip.mp4", b"media", "video/mp4")}
     assert client.post("/videos", files=files, data={"diarize": "true", "num_speakers": "21"}).status_code == 422
     response = client.post("/videos", files=files, data={"diarize": "true", "num_speakers": "4"})

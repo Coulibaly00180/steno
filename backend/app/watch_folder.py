@@ -131,7 +131,7 @@ def load_settings() -> WatchFolderSettings:
 
 def import_file(path: Path, config: WatchFolderSettings) -> str:
     """Import one stable file; returns the job id. Raises HTTPException when refused."""
-    from . import main  # the API module owns the import rules shared with the upload form
+    from .routes import imports as main  # the import rules shared with the upload form
 
     original_filename = path.name
     suffix = main.media_suffix(original_filename)

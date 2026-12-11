@@ -9,7 +9,8 @@ from sqlalchemy import func, or_, select
 
 from .. import anki, review
 from ..db import SessionLocal
-from ..main import ACTIVE_JOB_STATUSES, _video_or_404
+from ..queue_info import ACTIVE_JOB_STATUSES
+from .common import _video_or_404
 from ..models import ProcessingJob, QuizQuestion, Video, utcnow
 from ..notes import safe_name, video_title
 from .actions import _file_response

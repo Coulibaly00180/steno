@@ -8,7 +8,8 @@ from sqlalchemy import func, select
 
 from .. import tag_suggestions
 from ..db import SessionLocal
-from ..main import TAG_MAX_CHARS, _refuse_if_busy, _video_or_404, set_video_tags
+from .common import TAG_MAX_CHARS, _refuse_if_busy, _video_or_404
+from .library import set_video_tags
 from ..models import Tag
 from ..schemas import TagsIn
 from ..worker import suggest_video_tags

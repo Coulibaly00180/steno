@@ -13,6 +13,7 @@ from app.models import LiveSegment, ProcessingJob, Recording, Video
 from tests.test_phase4 import sse_events
 from tests.test_phase7 import MODULES, make_session
 from tests.test_upload import SuccessfulQueue
+from tests.api_patch import patch_api
 
 
 @pytest.fixture
@@ -23,8 +24,8 @@ def env(monkeypatch, tmp_path):
     monkeypatch.setattr(main.settings, "data_dir", tmp_path / "data")
     for folder in ("uploads", "audio", "exports"):
         (tmp_path / "data" / folder).mkdir(parents=True)
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
-    monkeypatch.setattr(main, "ffprobe_duration", lambda _, **__: 12.0)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "ffprobe_duration", lambda _, **__: 12.0)
     return session
 
 

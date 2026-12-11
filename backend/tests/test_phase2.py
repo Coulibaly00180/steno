@@ -8,10 +8,11 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from app import main, worker
+from app import worker
 from app.db import Base
 from app.llm import ChunkSummary, parse_chunk_summary
 from app.models import Chapter, ProcessingJob, Summary, SummaryTemplate, TranscriptSegment, Video
+from tests.api_patch import patch_api
 
 T0 = datetime(2026, 9, 1, tzinfo=timezone.utc)
 
@@ -59,7 +60,7 @@ def env(monkeypatch, tmp_path):
     Base.metadata.create_all(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(worker, "SessionLocal", session)
-    monkeypatch.setattr(main, "SessionLocal", session)
+    patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker.settings, "data_dir", tmp_path)
     (tmp_path / "uploads").mkdir()
     source = tmp_path / "uploads" / "v.mp4"
@@ -194,7 +195,7 @@ class Queue:
 def test_regenerate_endpoint_enqueues_a_summary_job(client, env, monkeypatch):
     session, _ = env
     Queue.enqueued = []
-    monkeypatch.setattr(main, "Queue", Queue)
+    patch_api(monkeypatch, "Queue", Queue)
 
     response = client.post("/videos/v/summaries", json={"template_id": "tpl", "summary_length": "detailed", "custom_prompt": "Court."})
 
@@ -212,13 +213,13 @@ def test_regenerate_endpoint_enqueues_a_summary_job(client, env, monkeypatch):
     ({"custom_prompt": "x" * 2001}, 422),
 ])
 def test_regenerate_validation(client, env, monkeypatch, payload, status):
-    monkeypatch.setattr(main, "Queue", Queue)
+    patch_api(monkeypatch, "Queue", Queue)
     assert client.post("/videos/v/summaries", json=payload).status_code == status
 
 
 def test_regenerate_requires_a_completed_video(client, env, monkeypatch):
     session, _ = env
-    monkeypatch.setattr(main, "Queue", Queue)
+    patch_api(monkeypatch, "Queue", Queue)
     with session() as db:
         db.get(Video, "v").status = "FAILED"
         db.commit()

@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from ..db import SessionLocal
-from ..main import _answer_markdown, _video_or_404
+from .common import _answer_markdown, _video_or_404
 from ..models import VideoChatMessage, VideoNote, utcnow
 
 router = APIRouter()

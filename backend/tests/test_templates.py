@@ -2,6 +2,8 @@ from types import SimpleNamespace
 
 from app import main
 from app.models import SummaryTemplate
+from tests.api_patch import patch_api
+from app import models as app_models
 
 
 class SuccessfulQueue:
@@ -54,7 +56,7 @@ def test_upload_rejects_unknown_template_before_storing_file(client, upload_envi
 
 def test_upload_accepts_existing_template(client, upload_environment, monkeypatch):
     session, _ = upload_environment
-    monkeypatch.setattr(main, "Queue", SuccessfulQueue)
+    patch_api(monkeypatch, "Queue", SuccessfulQueue)
     template = client.post("/templates", json=template_payload("Existing"))
     template_id = template.json()["id"]
 
@@ -66,5 +68,5 @@ def test_upload_accepts_existing_template(client, upload_environment, monkeypatc
 
     assert response.status_code == 200
     with session() as db:
-        job = db.query(main.ProcessingJob).one()
+        job = db.query(app_models.ProcessingJob).one()
         assert job.template_id == template_id
