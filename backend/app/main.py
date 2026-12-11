@@ -2546,17 +2546,38 @@ def entities_progress():
     return {"videos": total, "ready": min(ready, total), "failed": failed, "waiting": waiting}
 
 
+ENTITY_PAGE_VIDEOS = 20
+
+
 @app.get("/entities/{entity_id}")
-def get_entity(entity_id: int):
-    """Everything said about an entity: its mentions, video by video, most recent video first."""
+def get_entity(
+    entity_id: int,
+    limit: int = Query(ENTITY_PAGE_VIDEOS, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+):
+    """Everything said about an entity: its mentions, video by video, most recent video first.
+
+    Page by page (`limit` videos from `offset`): « France » may be named in hundreds of videos.
+    """
     with SessionLocal() as db:
         entity = _entity_or_404(db, entity_id)
+        totals = db.execute(
+            select(func.count(func.distinct(EntityMention.video_id)), func.count(EntityMention.id),
+                   func.min(Video.created_at), func.max(Video.created_at))
+            .join(Video, Video.id == EntityMention.video_id)
+            .where(EntityMention.entity_id == entity_id)
+        ).one()
+        video_count, mention_count, first_at, last_at = totals
+        page = select(Video.id).where(Video.id.in_(
+            select(EntityMention.video_id).where(EntityMention.entity_id == entity_id)
+        )).order_by(desc(Video.created_at), Video.id).limit(limit).offset(offset)
+        page_ids = list(db.scalars(page))
         rows = db.execute(
             select(EntityMention, Video.original_filename, Video.created_at, Video.duration_seconds)
             .join(Video, Video.id == EntityMention.video_id)
-            .where(EntityMention.entity_id == entity_id)
-            .order_by(desc(Video.created_at), EntityMention.start_seconds)
-        ).all()
+            .where(EntityMention.entity_id == entity_id, EntityMention.video_id.in_(page_ids))
+            .order_by(desc(Video.created_at), Video.id, EntityMention.start_seconds)
+        ).all() if page_ids else []
         videos: dict[str, dict] = {}
         for mention, title, created_at, duration in rows:
             video = videos.setdefault(mention.video_id, {
@@ -2565,11 +2586,21 @@ def get_entity(entity_id: int):
             video["mentions"].append({"start_seconds": mention.start_seconds, "context": mention.context})
         merged_into = db.get(Entity, entity.merged_into) if entity.merged_into else None
         return {
-            **_entity_out(entity, len(videos), len(rows)),
+            **_entity_out(entity, video_count, mention_count),
             "merged_into": _entity_out(merged_into) if merged_into else None,
+            "first_at": first_at, "last_at": last_at,
             # "videos" is the count (as in the list): the mentions, video by video, are the appearances.
             "appearances": list(videos.values()),
+            "offset": offset, "has_more": offset + len(page_ids) < video_count,
         }
+
+
+@app.get("/entities/{entity_id}/related")
+def related_entities(entity_id: int, limit: int = Query(12, ge=1, le=50)):
+    """The entities most often named in the same videos (« Souvent citée avec »)."""
+    with SessionLocal() as db:
+        _entity_or_404(db, entity_id)
+        return [{**_entity_out(entity), "shared_videos": shared} for entity, shared in entities.cooccurring(db, entity_id, limit=limit)]
 
 
 @app.patch("/entities/{entity_id}")
@@ -2633,10 +2664,40 @@ def video_entities(video_id: str):
             .where(EntityMention.entity_id.in_(ids)).group_by(EntityMention.entity_id)
         ).all()) if ids else {}
         state = db.get(VideoEntityState, video_id)
+        job = db.scalar(
+            select(ProcessingJob).where(ProcessingJob.video_id == video_id, ProcessingJob.kind == "ENTITIES",
+                                        ProcessingJob.status.in_(ACTIVE_JOB_STATUSES))
+            .order_by(ProcessingJob.created_at.desc()).limit(1)
+        )
         return {
             "status": state.status if state else None,
+            "deep": bool(state and state.deep),
+            "job": {"id": job.id, "status": job.status, "progress": job.progress} if job else None,
             "entities": [{**_entity_out(entity, spread.get(entity.id, 1), count), "first_seconds": first} for entity, count, first in rows],
         }
+
+
+@app.post("/videos/{video_id}/entities/deep", status_code=202)
+def deepen_entities(video_id: str):
+    """« Chercher plus de connexions »: the video's entities read again in smaller blocks (background job).
+
+    Adds to what was found. The choice is kept: a later extraction of this video (corrected
+    transcript, new model) reads it in smaller blocks too.
+    """
+    with SessionLocal() as db:
+        video = _video_or_404(db, video_id)
+        if video.status != "COMPLETED" or not video.transcript_text:
+            raise HTTPException(409, "La vidéo doit être analysée avant de chercher plus de connexions")
+        state = db.get(VideoEntityState, video_id)
+        if state is None:
+            state = VideoEntityState(video_id=video_id, status="STALE", model=ai_models.llm_model(), transcript_hash="", mentions=0)
+            db.add(state)
+        state.deep = True
+        db.commit()
+    job_id = enqueue_entities_job(video_id)
+    if job_id is None:
+        raise HTTPException(503, "La file d'attente est indisponible : réessayez dans un instant")
+    return {"job_id": job_id}
 
 
 @app.get("/videos/{video_id}/related")

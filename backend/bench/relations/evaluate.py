@@ -144,6 +144,67 @@ def features() -> dict:
     return cache
 
 
+# --- deep extraction (« Chercher plus de connexions ») ------------------------------------------------
+
+
+DEEP_SIZES = (12000, 6000, 4000, 3000)
+NORMAL_SIZE = 12000
+
+
+def deep(cache: dict) -> dict:
+    """Smaller blocks on long recordings: the six transcripts of a cluster read as one (about 15 000 characters).
+
+    The reference is what the extraction finds in each short transcript read alone (the features cache):
+    the share of it found again, by block size, with the time taken. « Chercher plus de connexions » adds
+    to what the normal reading found: `union` is the share found by the two readings together.
+    """
+    import time
+
+    corpus = load(CORPUS, {"videos": {}})["videos"]
+    clusters: dict[str, list[dict]] = {}
+    for brief in briefs():
+        clusters.setdefault(brief["cluster"], []).append(brief)
+    results = {}
+    for cluster, members in clusters.items():
+        lines = [line for brief in members for line in corpus[brief["id"]]["lines"]]
+        text = transcript(lines)
+        reference = {(kind, key) for brief in members for kind, key, _ in cache[brief["id"]]["entities"]}
+        row = {"characters": len(text), "reference": len(reference), "sizes": {}}
+        normal: set = set()
+        for size in DEEP_SIZES:
+            begin = time.perf_counter()
+            calls = []
+            found = entities.extract(text, vocabulary=[], chunk_chars=size, on_block=lambda _, total: calls.append(total))
+            seconds = time.perf_counter() - begin
+            keys = {(item.kind, item.key) for item in found}
+            names = {(item.kind, item.key): item.name for item in found}
+            if size == NORMAL_SIZE:
+                normal = keys
+            union = keys | normal
+            row["sizes"][str(size)] = {
+                "blocks": calls[-1] if calls else 0, "seconds": round(seconds, 1), "found": len(keys),
+                "recall": round(len(keys & reference) / len(reference), 3) if reference else 0.0,
+                "union_found": len(union),
+                "union_recall": round(len(union & reference) / len(reference), 3) if reference else 0.0,
+                "outside_reference": sorted(f"{kind}:{names[(kind, key)]}" for kind, key in keys - reference),
+            }
+            stats = row["sizes"][str(size)]
+            print(f"{cluster} ({len(text)} car.) blocs de {size} : {stats['blocks']} appels, {stats['seconds']} s, "
+                  f"{stats['found']} entités, rappel {stats['recall']:.0%} de {len(reference)}, avec la lecture normale "
+                  f"{stats['union_recall']:.0%} ({stats['union_found']} entités) ; hors référence : "
+                  f"{', '.join(stats['outside_reference']) or 'aucune'}", flush=True)
+        results[cluster] = row
+    print()
+    for size in DEEP_SIZES:
+        rows = [row["sizes"][str(size)] for row in results.values()]
+        recall = sum(row["recall"] for row in rows) / len(rows)
+        union = sum(row["union_recall"] for row in rows) / len(rows)
+        print(f"Blocs de {size} : rappel moyen {recall:.0%}, avec la lecture normale {union:.0%} ; "
+              f"{sum(row['found'] for row in rows)} entités, {sum(row['union_found'] for row in rows)} avec la lecture normale ; "
+              f"{sum(row['blocks'] for row in rows)} appels, {sum(row['seconds'] for row in rows):.0f} s")
+    return results
+
+
 # --- scoring -------------------------------------------------------------------------------------------
 
 
@@ -214,13 +275,18 @@ def report(label: str, result: dict) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", choices=["generate", "features", "score", "grid"])
+    parser.add_argument("command", choices=["generate", "features", "score", "grid", "deep"])
     parser.add_argument("--json", help="write the results there")
     args = parser.parse_args()
     if args.command == "generate":
         generate()
         return
     cache = features()
+    if args.command == "deep":
+        result = deep(cache)
+        if args.json:
+            save(Path(args.json), result)
+        return
     if args.command == "score":
         params = current()
         result = evaluate(cache, **params, detail=True)
