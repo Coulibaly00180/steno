@@ -1,12 +1,13 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./Icons";
 import EntityText from "./EntityText";
 import type { EntityMatcher } from "../lib/entityLinks";
+import { paragraphs as groupParagraphs } from "../lib/paragraphs";
 
 export type TranscriptLine = {
-  key: string; time?: string; start?: number; id?: number; text: string;
+  key: string; time?: string; start?: number; end?: number; id?: number; text: string;
   // Speaker label and colour (n°8); shown when it changes from the previous line.
   speakerId?: number | null; speaker?: string; color?: string;
   // Words Whisper was unsure of (n°1): [start, end, probability %] in `text`.
@@ -14,10 +15,15 @@ export type TranscriptLine = {
 };
 export type SpeakerOption = { id: number; label: string };
 type Match = { line: number; start: number; end: number };
+type Hit = { match: Match; index: number };
 
 const MIN_QUERY = 2;
 const MAX_MATCHES = 1000;
 const DEBOUNCE_MS = 150;
+// A line scrolled to is put back in place if it ended further than this from where it was aimed
+// (the last line, which cannot reach a third of the panel, stays where the end of the text puts it).
+const SETTLE_PX = 24;
+const SETTLE_MS = 1200;
 
 /** Lower-cased, accent-free text plus, for each folded character, its index in the original. */
 function fold(text: string): { folded: string; origin: number[] } {
@@ -44,6 +50,63 @@ function withDoubts(text: string, doubts: number[][] | undefined): ReactNode {
   return <>{parts.map((part, index) => <Fragment key={index}>{part}</Fragment>)}</>;
 }
 
+/** Scrolls the panel (never the page) to put a line a third of the way down. Measured on screen: in the
+ * reading view a line is a span inside a paragraph, whose offsetTop is not the panel's. */
+function scrollToRow(container: HTMLElement, row: HTMLElement) {
+  const offset = () => row.getBoundingClientRect().top - container.getBoundingClientRect().top - container.clientHeight / 3;
+  container.scrollTo({ top: container.scrollTop + offset(), behavior: "smooth" });
+  // Paragraphs off screen are laid out at an estimated height (content-visibility): the ones drawn on the way
+  // can move the line. Once the scroll ends, put it back in place (measured: the last line of 6 h stayed out of view).
+  let timer = 0;
+  const settle = () => {
+    container.removeEventListener("scrollend", settle);
+    window.clearTimeout(timer);
+    if (Math.abs(offset()) > SETTLE_PX) container.scrollTo({ top: container.scrollTop + offset() });
+  };
+  container.addEventListener("scrollend", settle);
+  timer = window.setTimeout(settle, SETTLE_MS);
+}
+
+/** The line's text: search matches marked, else its entities linked, else its doubtful words underlined. */
+function lineContent(line: TranscriptLine, hits: Hit[] | undefined, active: number, linked: ReactNode): ReactNode {
+  if (!hits?.length) return linked ?? withDoubts(line.text, line.doubts);
+  let cursor = 0;
+  const parts = hits.flatMap(({ match, index }) => {
+    const before = line.text.slice(cursor, match.start);
+    cursor = match.end;
+    return [before, <mark key={index} data-match={index} className={index === active ? "active" : undefined}>{line.text.slice(match.start, match.end)}</mark>];
+  });
+  return <>{parts.map((part, index) => <Fragment key={index}>{part}</Fragment>)}{line.text.slice(cursor)}</>;
+}
+
+/** One paragraph of the reading view (feuille de route n° 4, phase 5, lot A). Memoised: a playback update
+ * re-renders the paragraph it leaves and the one it enters, not the whole 6 h transcript. */
+const ReadingParagraph = memo(function ReadingParagraph({ lines, first, last, playing, doubtLine, byLine, active, linked, onSeek }: {
+  lines: TranscriptLine[]; first: number; last: number;
+  /** The line played or shown, when it is in this paragraph; -1 otherwise. */
+  playing: number; doubtLine: number;
+  byLine: Map<number, Hit[]>; active: number;
+  linked: ReactNode[] | null;
+  onSeek?: (line: TranscriptLine) => void;
+}) {
+  const head = lines[first];
+  const sentences: ReactNode[] = [];
+  for (let index = first; index <= last; index++) {
+    const line = lines[index];
+    const className = [index === playing ? "playing" : "", index === doubtLine ? "doubt-focus" : ""].filter(Boolean).join(" ") || undefined;
+    sentences.push(<span key={line.key} data-line={index} className={className}>{lineContent(line, byLine.get(index), active, linked?.[index])}</span>, " ");
+  }
+  return <div className="reading-paragraph">
+    {(head.time || head.speaker) && <div className="reading-head">
+      {head.time && (onSeek && head.start !== undefined
+        ? <button type="button" className="line-time mono seek" onClick={() => onSeek(head)} title="Lire à partir d'ici">{head.time}</button>
+        : <span className="line-time mono">{head.time}</span>)}
+      {head.speaker && head.speaker !== lines[first - 1]?.speaker && <b className="line-speaker" style={{ color: head.color }}>{head.speaker}</b>}
+    </div>}
+    <p>{sentences}</p>
+  </div>;
+});
+
 function findMatches(lines: TranscriptLine[], query: string): { matches: Match[]; truncated: boolean } {
   const needle = fold(query.trim()).folded;
   const matches: Match[] = [];
@@ -60,8 +123,10 @@ function findMatches(lines: TranscriptLine[], query: string): { matches: Match[]
   return { matches, truncated: false };
 }
 
-export default function TranscriptSearch({ lines, query, onQueryChange, empty, label, playing = -1, onSeek, onEdit, toolbar, speakers = [], entities }: {
+export default function TranscriptSearch({ lines, paragraphs = false, query, onQueryChange, empty, label, playing = -1, onSeek, onEdit, toolbar, speakers = [], entities }: {
   lines: TranscriptLine[];
+  /** Reading view: the lines grouped into paragraphs (by speaker, pause and length). Not while correcting. */
+  paragraphs?: boolean;
   query: string;
   onQueryChange: (value: string) => void;
   empty: string;
@@ -94,6 +159,12 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
   const panel = useRef<HTMLDivElement>(null);
   const doubtful = useMemo(() => lines.flatMap((line, index) => line.doubts?.length ? [index] : []), [lines]);
   const doubtWords = useMemo(() => lines.reduce((total, line) => total + (line.doubts?.length ?? 0), 0), [lines]);
+  const reading = paragraphs && !onEdit;
+  const groups = useMemo(() => reading ? groupParagraphs(lines) : [], [reading, lines]);
+  // The page passes a new seek function at each render (each playback update): keep the paragraphs' one stable.
+  const seekRef = useRef(onSeek);
+  seekRef.current = onSeek;
+  const seekLine = useCallback((line: TranscriptLine) => seekRef.current?.(line), []);
 
   function nextDoubt() {
     if (!doubtful.length) return;
@@ -102,7 +173,7 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
     setFollow(false);
     const container = panel.current;
     const row = container?.querySelector<HTMLElement>(`[data-line="${next}"]`);
-    if (container && row) container.scrollTo({ top: row.offsetTop - container.clientHeight / 3, behavior: "smooth" });
+    if (container && row) scrollToRow(container, row);
   }
 
   useEffect(() => {
@@ -112,7 +183,7 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
 
   const { matches, truncated } = useMemo(() => findMatches(lines, debounced), [lines, debounced]);
   const byLine = useMemo(() => {
-    const grouped = new Map<number, { match: Match; index: number }[]>();
+    const grouped = new Map<number, Hit[]>();
     matches.forEach((match, index) => grouped.set(match.line, [...(grouped.get(match.line) || []), { match, index }]));
     return grouped;
   }, [matches]);
@@ -128,7 +199,7 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
     const container = panel.current;
     if (!follow || searching || editing || playing < 0 || !container) return;
     const row = container.querySelector<HTMLElement>(`[data-line="${playing}"]`);
-    if (row) container.scrollTo({ top: row.offsetTop - container.clientHeight / 3, behavior: "smooth" });
+    if (row) scrollToRow(container, row);
   }, [playing, follow, searching, editing]);
 
   function move(step: number) {
@@ -160,8 +231,14 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
       {playing >= 0 && <label className="checkbox follow-toggle"><input type="checkbox" checked={follow} onChange={event => setFollow(event.target.checked)} /><span>Suivre la lecture</span></label>}
     </div>
     {toolbar}
-    <div className="content-panel transcript-lines" ref={panel}>
-      {!lines.length ? empty : lines.map((line, lineIndex) => {
+    <div className={`content-panel transcript-lines${reading ? " reading" : ""}`} ref={panel}>
+      {!lines.length ? empty : reading ? groups.map(({ first, last }) => {
+        const within = (index: number) => index >= first && index <= last ? index : -1;
+        const activeLine = matches[active]?.line ?? -1;
+        return <ReadingParagraph key={lines[first].key} lines={lines} first={first} last={last}
+          playing={within(playing)} doubtLine={within(doubtLine)} byLine={byLine}
+          active={within(activeLine) >= 0 ? active : -1} linked={linked} onSeek={onSeek ? seekLine : undefined} />;
+      }) : lines.map((line, lineIndex) => {
         if (editing === line.key) {
           return <form className="line-edit" key={line.key} data-line={lineIndex} onSubmit={event => { event.preventDefault(); void save(line); }}>
             {line.time && <span className="line-time mono">{line.time}</span>}
@@ -170,18 +247,11 @@ export default function TranscriptSearch({ lines, query, onQueryChange, empty, l
             <div className="row"><button className="btn primary" disabled={saving || !draft.trim()}>{saving ? "…" : "Enregistrer"}</button><button type="button" className="btn" onClick={() => setEditing(null)} disabled={saving}>Annuler</button></div>
           </form>;
         }
-        const hits = byLine.get(lineIndex) || [];
-        let cursor = 0;
-        const parts = hits.flatMap(({ match, index }) => {
-          const before = line.text.slice(cursor, match.start);
-          cursor = match.end;
-          return [before, <mark key={index} data-match={index} className={index === active ? "active" : undefined}>{line.text.slice(match.start, match.end)}</mark>];
-        });
         return <p key={line.key} data-line={lineIndex} className={[lineIndex === playing ? "playing" : "", lineIndex === doubtLine ? "doubt-focus" : ""].filter(Boolean).join(" ") || undefined}>
           {line.time && (onSeek && line.start !== undefined
             ? <button type="button" className="line-time mono seek" onClick={() => onSeek(line)} title="Lire à partir d'ici">{line.time}</button>
             : <span className="line-time mono">{line.time}</span>)}
-          <span className="line-text">{line.speaker && line.speaker !== lines[lineIndex - 1]?.speaker && <b className="line-speaker" style={{ color: line.color }}>{line.speaker}</b>}{hits.length ? <>{parts.map((part, index) => <Fragment key={index}>{part}</Fragment>)}{line.text.slice(cursor)}</> : (linked?.[lineIndex] ?? withDoubts(line.text, line.doubts))}</span>
+          <span className="line-text">{line.speaker && line.speaker !== lines[lineIndex - 1]?.speaker && <b className="line-speaker" style={{ color: line.color }}>{line.speaker}</b>}{lineContent(line, byLine.get(lineIndex), active, linked?.[lineIndex])}</span>
           {onEdit && <button type="button" className="icon-btn line-edit-btn" aria-label={`Corriger la ligne ${line.time || lineIndex + 1}`} onClick={() => { setEditing(line.key); setDraft(line.text); setDraftSpeaker(line.speakerId ?? null); }}><Icon name="edit" size={13}/></button>}
         </p>;
       })}
