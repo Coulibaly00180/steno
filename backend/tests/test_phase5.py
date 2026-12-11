@@ -8,12 +8,12 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app import diarization, main, worker
-from app.db import Base
 from app.diarization import Cluster, Turn, assign_speakers, cluster_speakers, number_by_appearance
 from app.exports import translated_cues
 from app.models import Passage, ProcessingJob, Speaker, Summary, TranscriptSegment, Video, VideoIndex
 from app.reports import Block, Report, build_report, inline_runs, markdown_blocks, pdf_story, render_docx, render_pdf
 from tests.api_patch import patch_api
+from tests.sqlite_schema import create_schema
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 MEETING = [
@@ -32,7 +32,7 @@ def db_session(monkeypatch, tmp_path):
     def enable_foreign_keys(dbapi_connection, _):
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker, "SessionLocal", session)

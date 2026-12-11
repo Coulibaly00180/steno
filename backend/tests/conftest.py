@@ -7,8 +7,8 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app import main, worker
-from app.db import Base
 from tests.api_patch import patch_api
+from tests.sqlite_schema import create_schema
 
 FAKE_EMBEDDING_DIMENSIONS = 64
 
@@ -38,6 +38,18 @@ def offline_embeddings(monkeypatch):
     patch_api(monkeypatch, "embed_texts", embed)
     monkeypatch.setattr(verification, "embed_texts", embed)
     return calls
+
+
+@pytest.fixture(autouse=True)
+def unreachable_ollama(monkeypatch):
+    """A call to Ollama no test replaced fails at once, as it did after a 4 s DNS wait for "ollama".
+
+    The tag suggestions after each summary (app.tag_suggestions) cost 4 s per pipeline that way:
+    a third of the suite (feuille de route n° 5, phase 3). Same error as before: httpx.ConnectError.
+    """
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "ollama_url", "http://127.0.0.1:9")
 
 
 @pytest.fixture(autouse=True)
@@ -114,7 +126,7 @@ def upload_environment(monkeypatch, tmp_path):
     def enable_foreign_keys(dbapi_connection, _):
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     test_session = sessionmaker(bind=engine, expire_on_commit=False)
     uploads_dir = tmp_path / "uploads"
     uploads_dir.mkdir()

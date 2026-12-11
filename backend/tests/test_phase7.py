@@ -12,7 +12,6 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app import app_settings, backups, learning, main, portable, storage, watch_folder, worker
-from app.db import Base
 from app.models import (
     GlossaryTerm,
     LibraryConversation,
@@ -31,6 +30,7 @@ from tests.test_upload import FailingQueue, SuccessfulQueue
 from app import schemas
 from app.routes import library as library_routes
 from tests.api_patch import API_MODULES, patch_api
+from tests.sqlite_schema import create_schema
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 
@@ -45,7 +45,7 @@ def make_session(path: Path):
     def enable_foreign_keys(dbapi_connection, _):
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     return sessionmaker(bind=engine, expire_on_commit=False)
 
 

@@ -8,13 +8,13 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app import main, retrieval, worker
-from app.db import Base
 from app.models import Passage, ProcessingJob, TranscriptSegment, Video, VideoIndex
 from app.queue_info import queue_snapshot
 from app.retrieval import Hit, build_passages, merge_hits, retrieval_query, search, transcript_hash
 from tests.conftest import fake_embedding
 from tests.api_patch import patch_api
 from app.routes import library_chat as library_chat_routes
+from tests.sqlite_schema import create_schema
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 # A long talk: the 3rd hour speaks about fault injection on a Bluetooth tracker.
@@ -34,7 +34,7 @@ def db_session(monkeypatch, tmp_path):
     def enable_foreign_keys(dbapi_connection, _):
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker, "SessionLocal", session)

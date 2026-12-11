@@ -408,7 +408,7 @@ Les médias longs (6 h) restent le cas nominal. Une seconde de coût fixe n'y co
 | 0 — Whisper sans appel réseau | **livrée** le 2026-12-11 (`docs/specs/whisper-local.md`) : clip court traité en 13 à 14 s au lieu de 32 à 49 s ; page Modèles et assistant affichent le bon processeur |
 | 1 — Le coût fixe de chaque traitement | livrée (2026-12-11) : préchargement d'Ollama pendant la transcription d'un média court, `docs/specs/cout-fixe.md` |
 | 2 — Images Docker plus légères | livrée en partie (2026-12-11) : `web` ÷ 4,4, images légères − 0,84 Go sur une copie neuve (− 1,26 Go sur le poste) ; ffmpeg statique écarté, `docs/specs/images-legeres.md` |
-| 3 — Tests plus rapides | à faire |
+| 3 — Tests plus rapides | **livrée** le 2026-12-12 (`docs/specs/tests-rapides.md`) : `backend-tests` de 4 min 41 s à 1 min 10 s ; appel à Ollama coupé dans les tests, schéma SQLite copié au lieu d'être recréé, deux tests du direct rendus indépendants de la vitesse ; parallélisme écarté, inutile |
 | 4 — Découper `main.py` | **livrée** le 2026-12-12 (`docs/specs/decouper-main.md`) : `main.py` de 3 273 à 160 lignes, 14 nouveaux modules dans `app/routes/`, schéma OpenAPI identique, aucune valeur attendue modifiée dans les tests ; faite avant la phase 3, à la demande de l'utilisateur |
 
 ### Carte des dépendances
@@ -450,6 +450,8 @@ Phase 4 — main.py ─────> (après la phase 3)
   - l'installeur Windows et le service `restore` reposent sur ces images : à vérifier aussi.
 
 ### Phase 3 — Tests plus rapides (optionnelle, confort de développement)
+
+> Livrée le 2026-12-12 : `docs/specs/tests-rapides.md`.
 
 - **Objectif** : raccourcir la boucle « changer, tester », aujourd'hui de 4 min côté backend.
 - **Livrables** :

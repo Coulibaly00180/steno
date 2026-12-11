@@ -9,10 +9,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app import worker
-from app.db import Base
 from app.llm import ChunkSummary, parse_chunk_summary
 from app.models import Chapter, ProcessingJob, Summary, SummaryTemplate, TranscriptSegment, Video
 from tests.api_patch import patch_api
+from tests.sqlite_schema import create_schema
 
 T0 = datetime(2026, 9, 1, tzinfo=timezone.utc)
 
@@ -57,7 +57,7 @@ def test_chapters_outside_the_block_are_dropped_and_close_ones_merged():
 @pytest.fixture
 def env(monkeypatch, tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'p2.db'}")
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(worker, "SessionLocal", session)
     patch_api(monkeypatch, "SessionLocal", session)
