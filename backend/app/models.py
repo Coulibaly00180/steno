@@ -460,6 +460,23 @@ class EntityMention(Base):
     context: Mapped[str] = mapped_column(Text)
 
 
+class TagSuggestion(Base):
+    """A tag proposed after the analysis (feuille de route n° 4, phase 2, lot E): "pending" until the
+    reader accepts it (the row goes, the tag is on the video) or dismisses it ("dismissed", never proposed again)."""
+
+    __tablename__ = "tag_suggestions"
+    __table_args__ = (Index("uq_tag_suggestions_video_name", "video_id", func.lower(text("name")), unique=True),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    video_id: Mapped[str] = mapped_column(
+        ForeignKey("videos.id", ondelete="CASCADE", name="fk_tag_suggestions_video_id"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(40))
+    status: Mapped[str] = mapped_column(String(16))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 class VideoNote(Base):
     """The reader's own notes on a video (feuille de route n° 4, phase 2, lot D): Markdown, with checkboxes."""
 
