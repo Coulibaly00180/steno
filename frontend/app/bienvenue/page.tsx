@@ -97,6 +97,7 @@ export default function WelcomePage() {
     {step === 3 && <section className="card settings-section">
       <h2>C&apos;est prêt</h2>
       <p className="muted">Importez une vidéo ou un fichier audio (jusqu&apos;à 6 heures), enregistrez une réunion depuis le navigateur, ou déposez des fichiers dans le dossier <code>data/inbox</code>.</p>
+      <p className="muted">L&apos;accueil affiche ensuite quatre premiers pas à essayer : importer, poser une question, renommer un intervenant, réviser. Ils se cochent d&apos;eux-mêmes, et la liste disparaît quand ils sont faits.</p>
       <div className="row">
         <button type="button" className="btn primary" onClick={() => void finish().then(() => window.location.assign("/"))}><Icon name="upload" size={14} />Importer une vidéo</button>
         <button type="button" className="btn" onClick={() => void finish().then(() => window.location.assign("/record"))}><Icon name="mic" size={14} />Enregistrer une réunion</button>
