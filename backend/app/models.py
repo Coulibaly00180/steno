@@ -473,6 +473,8 @@ class VideoEntityState(Base):
     transcript_hash: Mapped[str] = mapped_column(String(64))
     mentions: Mapped[int] = mapped_column(Integer, default=0)
     error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # « Chercher plus de connexions »: read in smaller blocks, now and at every later extraction.
+    deep: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 

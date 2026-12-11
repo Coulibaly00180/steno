@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
 
 /** An entity named in the video (GET /videos/{id}/entities); `videos`: how many videos of the library name it. */
@@ -44,16 +44,24 @@ export function splitEntities(text: string, matcher: EntityMatcher | null): Enti
   return pieces.length ? pieces : [text];
 }
 
-/** The video's entities, loaded once per video (and again when `refreshKey` changes), with their matcher. */
+/** An extraction waiting or running for the video (« Chercher plus de connexions »). */
+export type EntityJob = { id: string; status: string; progress: number };
+type VideoEntities = { status: string | null; deep: boolean; job: EntityJob | null; entities: VideoEntity[] };
+
+/** The video's entities, loaded once per video (and again when `refreshKey` changes or on `reload`), with their matcher. */
 export function useVideoEntities(videoId: string | undefined, refreshKey?: unknown) {
   const [entities, setEntities] = useState<VideoEntity[]>([]);
   const [status, setStatus] = useState<string | null>(null);
-  useEffect(() => {
+  const [deep, setDeep] = useState(false);
+  const [job, setJob] = useState<EntityJob | null>(null);
+  const reload = useCallback(async () => {
     if (!videoId) return;
-    api<{ status: string | null; entities: VideoEntity[] }>(`/videos/${videoId}/entities`)
-      .then(result => { setEntities(result.entities); setStatus(result.status); })
-      .catch(() => setEntities([]));
-  }, [videoId, refreshKey]);
+    try {
+      const result = await api<VideoEntities>(`/videos/${videoId}/entities`);
+      setEntities(result.entities); setStatus(result.status); setDeep(result.deep); setJob(result.job);
+    } catch { setEntities([]); }
+  }, [videoId]);
+  useEffect(() => { void reload(); }, [reload, refreshKey]);
   const matcher = useMemo(() => entityMatcher(entities), [entities]);
-  return { entities, status, matcher, setEntities };
+  return { entities, status, deep, job, matcher, setEntities, reload };
 }

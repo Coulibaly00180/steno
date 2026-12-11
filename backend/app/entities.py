@@ -157,12 +157,21 @@ def locate(starts: list[float], texts: list[str], seconds: float, name: str) -> 
     return seconds, context_at(starts, texts, seconds)
 
 
-def extract(transcript: str, *, vocabulary: list[str], on_block=None) -> list[Found]:
-    """Every entity of a transcript, block by block (LLM calls, outside any transaction)."""
+# « Chercher plus de connexions » (feuille de route n° 4, phase 2): blocks this size instead of
+# summary_chunk_chars. Measured on long recordings (recall 59 % -> 77 % with the normal reading, +38 % time),
+# docs/specs/fiche-entite.md.
+DEEP_CHUNK_CHARS = 4000
+
+
+def extract(transcript: str, *, vocabulary: list[str], on_block=None, chunk_chars: int | None = None) -> list[Found]:
+    """Every entity of a transcript, block by block (LLM calls, outside any transaction).
+
+    `chunk_chars`: smaller blocks for « Chercher plus de connexions » (DEEP_CHUNK_CHARS).
+    """
     from .llm import extract_entities
 
     found: list[Found] = []
-    blocks = split_text(transcript, settings.summary_chunk_chars)
+    blocks = split_text(transcript, chunk_chars or settings.summary_chunk_chars)
     for index, block in enumerate(blocks, 1):
         found.extend(validate(extract_entities(block, vocabulary=vocabulary), block))
         if on_block:
@@ -191,16 +200,25 @@ def _entity(db: Session, found: Found) -> Entity:
     return entity
 
 
-def write(db: Session, video_id: str, found: list[Found], source_hash: str) -> int:
-    """Replace the video's mentions; returns how many. The caller commits."""
-    db.execute(delete(EntityMention).where(EntityMention.video_id == video_id))
+def write(db: Session, video_id: str, found: list[Found], source_hash: str, *, keep_existing: bool = False) -> int:
+    """Replace the video's mentions; returns how many. The caller commits.
+
+    `keep_existing`: add to the mentions already stored (a deeper reading of the same transcript)
+    instead of replacing them.
+    """
+    written: set[tuple[int, float]] = set()
+    if keep_existing:
+        written = {(entity_id, start) for entity_id, start in db.execute(
+            select(EntityMention.entity_id, EntityMention.start_seconds).where(EntityMention.video_id == video_id)
+        )}
+    else:
+        db.execute(delete(EntityMention).where(EntityMention.video_id == video_id))
     segments = db.execute(
         select(TranscriptSegment.start_seconds, TranscriptSegment.text)
         .where(TranscriptSegment.video_id == video_id)
         .order_by(TranscriptSegment.start_seconds, TranscriptSegment.id)
     ).all()
     starts, texts = [row.start_seconds for row in segments], [row.text for row in segments]
-    written: set[tuple[int, float]] = set()
     for item in found:
         entity_id = _entity(db, item).id
         moment, context = locate(starts, texts, item.start_seconds, item.name) if item.kind != "date" else (
@@ -269,3 +287,17 @@ def counts(db: Session, *, kind: str | None = None, query: str | None = None, in
     if query and fold(query):
         statement = statement.where(Entity.key.contains(fold(query), autoescape=True))
     return db.execute(statement).all()
+
+
+def cooccurring(db: Session, entity_id: int, *, limit: int = 12):
+    """The entities most often named in the same videos as this one: (entity, shared videos)."""
+    mine = select(EntityMention.video_id).where(EntityMention.entity_id == entity_id).distinct().subquery()
+    shared = func.count(func.distinct(EntityMention.video_id))
+    return db.execute(
+        select(Entity, shared.label("shared"))
+        .join(EntityMention, EntityMention.entity_id == Entity.id)
+        .where(EntityMention.video_id.in_(select(mine.c.video_id)), Entity.id != entity_id, Entity.hidden.is_(False))
+        .group_by(Entity.id)
+        .order_by(shared.desc(), Entity.name)
+        .limit(limit)
+    ).all()

@@ -894,7 +894,13 @@ def extract_video_entities(video_id: str, on_progress=None, job_id: str | None =
         transcript = video.transcript_text
         source_hash = transcript_hash(transcript)
         vocabulary = llm_terms(effective_vocabulary(split_stored_terms(video.vocabulary), split_stored_terms(video.glossary_snapshot)))
-    found = entities.extract(transcript, vocabulary=vocabulary, on_block=on_progress)
+        state = db.get(VideoEntityState, video_id)
+        # « Chercher plus de connexions »: smaller blocks, now and at every later extraction of this video.
+        deep = bool(state and state.deep)
+        # A deeper reading of the same transcript adds to what was found; a new transcript starts over.
+        keep_existing = deep and state.status == "READY" and state.transcript_hash == source_hash
+    found = entities.extract(transcript, vocabulary=vocabulary, on_block=on_progress,
+                             chunk_chars=entities.DEEP_CHUNK_CHARS if deep else None)
     if job_id:
         check_cancelled(job_id)
     with SessionLocal() as db:
@@ -904,7 +910,7 @@ def extract_video_entities(video_id: str, on_progress=None, job_id: str | None =
         if transcript_hash(video.transcript_text) != source_hash:
             logger.info("Transcript of %s changed during entity extraction; left to the next job", video_id)
             return 0
-        count = entities.write(db, video_id, found, source_hash)
+        count = entities.write(db, video_id, found, source_hash, keep_existing=keep_existing)
         db.commit()
     refresh_relations(video_id)
     return count

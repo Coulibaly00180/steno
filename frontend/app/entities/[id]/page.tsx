@@ -9,7 +9,13 @@ import type { EntityRow } from "../page";
 
 type Mention = { start_seconds: number; context: string };
 type VideoMentions = { video_id: string; title: string; created_at: string; duration_seconds: number; mentions: Mention[] };
-type EntityPage = EntityRow & { merged_into: EntityRow | null; appearances: VideoMentions[] };
+type EntityPage = EntityRow & {
+  merged_into: EntityRow | null; appearances: VideoMentions[]; first_at: string | null; last_at: string | null; has_more: boolean;
+};
+type RelatedEntity = EntityRow & { shared_videos: number };
+
+const PAGE = 20;
+const day = (value: string) => new Date(value).toLocaleDateString("fr-FR");
 
 const json = (method: string, body: unknown): RequestInit => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
 
@@ -21,12 +27,26 @@ export default function EntityDetail() {
   const [mergeQuery, setMergeQuery] = useState("");
   const [candidates, setCandidates] = useState<EntityRow[]>([]);
   const [message, setMessage] = useState("");
+  const [related, setRelated] = useState<RelatedEntity[]>([]);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const load = useCallback(async () => {
-    try { setEntity(await api<EntityPage>(`/entities/${id}`)); setError(""); }
+    try { setEntity(await api<EntityPage>(`/entities/${id}?limit=${PAGE}`)); setError(""); }
     catch (reason) { setError(String(reason)); }
+    api<RelatedEntity[]>(`/entities/${id}/related`).then(setRelated).catch(() => setRelated([]));
   }, [id]);
   useEffect(() => { void load(); }, [load]);
+
+  // Page by page: an entity named in hundreds of videos.
+  async function loadMore() {
+    if (!entity) return;
+    setLoadingMore(true);
+    try {
+      const next = await api<EntityPage>(`/entities/${id}?limit=${PAGE}&offset=${entity.appearances.length}`);
+      setEntity(current => current && { ...current, appearances: [...current.appearances, ...next.appearances], has_more: next.has_more });
+    } catch (reason) { setError(String(reason)); }
+    finally { setLoadingMore(false); }
+  }
 
   useEffect(() => {
     if (mergeQuery.trim().length < 2 || !entity) { setCandidates([]); return; }
@@ -66,7 +86,7 @@ export default function EntityDetail() {
         {renaming
           ? <input className="rename-input entity-rename" defaultValue={entity.name} maxLength={120} autoFocus aria-label="Nom affiché" onBlur={event => void rename(event.target.value)} onKeyDown={event => { if (event.key === "Enter") event.currentTarget.blur(); if (event.key === "Escape") setRenaming(false); }} />
           : <h1 className="detail-title">{entity.name}</h1>}
-        <div className="meta"><span className={`entity-kind kind-${entity.kind}`}>{entity.kind_label}</span><span className="pill">{entity.videos} vidéo{entity.videos > 1 ? "s" : ""}</span><span className="pill">{entity.mentions} mention{entity.mentions > 1 ? "s" : ""}</span>{entity.hidden && <span className="pill">masquée</span>}</div>
+        <div className="meta"><span className={`entity-kind kind-${entity.kind}`}>{entity.kind_label}</span><span className="pill">{entity.videos} vidéo{entity.videos > 1 ? "s" : ""}</span><span className="pill">{entity.mentions} mention{entity.mentions > 1 ? "s" : ""}</span>{entity.first_at && entity.last_at && <span className="pill">{day(entity.first_at) === day(entity.last_at) ? `le ${day(entity.first_at)}` : `du ${day(entity.first_at)} au ${day(entity.last_at)}`}</span>}{entity.hidden && <span className="pill">masquée</span>}</div>
         {entity.merged_into && <p className="field-hint">Fusionnée dans <Link className="text-link" href={`/entities/${entity.merged_into.id}`}>{entity.merged_into.name}</Link>.</p>}
       </div>
       <div className="row">
@@ -86,6 +106,14 @@ export default function EntityDetail() {
       {!!candidates.length && <ul className="merge-candidates">{candidates.map(row => <li key={row.id}><span><strong>{row.name}</strong> <span className="field-hint">{row.kind_label} · {row.videos} vidéo{row.videos > 1 ? "s" : ""}</span></span><button type="button" className="btn small" onClick={() => void mergeInto(row)}>Fusionner ici</button></li>)}</ul>}
     </details>
 
+    {!!related.length && <section className="entity-related" aria-labelledby="related-entities">
+      <h2 id="related-entities" className="section-title">Souvent citée avec</h2>
+      <ul>{related.map(row => <li key={row.id}>
+        <Link className="entity-link" href={`/entities/${row.id}`}>{row.name}</Link>
+        <span className="field-hint">{row.kind_label} · {row.shared_videos} vidéo{row.shared_videos > 1 ? "s" : ""} en commun</span>
+      </li>)}</ul>
+    </section>}
+
     <section className="entity-videos">
       <h2 className="section-title">Tout ce qui en est dit</h2>
       {!entity.appearances.length && <p className="muted">Aucune mention pour le moment.</p>}
@@ -93,6 +121,7 @@ export default function EntityDetail() {
         <div className="spread"><Link className="entity-video-title" href={`/videos/${video.video_id}`}>{video.title}</Link><span className="field-hint">{new Date(video.created_at).toLocaleDateString("fr-FR")} · {formatDuration(video.duration_seconds).replace(/^00:/, "")}</span></div>
         <ul>{video.mentions.map((mention, index) => <li key={`${mention.start_seconds}-${index}`}><Link className="mono entity-time" href={`/videos/${video.video_id}?t=${Math.floor(mention.start_seconds)}`} title="Ouvrir la vidéo à ce moment">{formatDuration(mention.start_seconds)}</Link><span>{mention.context}</span></li>)}</ul>
       </article>)}
+      {entity.has_more && <div className="load-more"><button type="button" className="btn" onClick={() => void loadMore()} disabled={loadingMore}>{loadingMore ? "Chargement…" : `Afficher plus (${entity.appearances.length} sur ${entity.videos})`}</button></div>}
     </section>
   </div>;
 }

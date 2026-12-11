@@ -185,7 +185,7 @@ export default function VideoPage() {
   const translationLines = useMemo<TranscriptLine[]>(() => (video?.translated_text || "").split("\n").filter(line => line.trim()).map((line, index) => ({ key: `t${index}`, text: line })), [video?.translated_text]);
 
   // People, organisations and places of the video: linked in the summary and the transcript, listed in Connexions.
-  const { entities: videoEntities, status: entitiesStatus, matcher: entityMatcher, setEntities } = useVideoEntities(
+  const { entities: videoEntities, status: entitiesStatus, deep: entitiesDeep, job: entitiesJob, matcher: entityMatcher, setEntities, reload: reloadEntities } = useVideoEntities(
     video?.status === "COMPLETED" ? video.id : undefined, video?.transcript_text);
   if (error && !video) return <div className="page"><div className="error">{error}</div></div>;
   if (!video) return <div className="page"><p className="muted">Chargement…</p></div>;
@@ -229,7 +229,7 @@ export default function VideoPage() {
     {tab === "summary" && completed && !!video.summaries.length && <ActionsPanel videoId={video.id} onSeek={canPlay ? seek : undefined} refreshKey={`${video.summaries.at(-1)?.id}-${job?.status}`} busy={running} />}
     {tab === "summary" && completed && !!video.summaries.length && <SeriesChanges videoId={video.id} refreshKey={`${seriesKey}-${video.summaries.at(-1)?.id}`} />}
     {tab === "summary" && completed && <RelatedVideos videoId={video.id} refreshKey={`${seriesKey}-${videoEntities.length}`} />}
-    {tab === "connections" && <ConnectionsPanel entities={videoEntities} status={entitiesStatus} onHidden={entityId => setEntities(current => current.filter(entity => entity.id !== entityId))} />}
+    {tab === "connections" && <ConnectionsPanel videoId={video.id} entities={videoEntities} status={entitiesStatus} deep={entitiesDeep} job={entitiesJob} onReload={reloadEntities} onHidden={entityId => setEntities(current => current.filter(entity => entity.id !== entityId))} />}
 
     {tab === "transcript" && <>
       {completed && <div className="row transcript-actions"><button className={`btn${correcting ? " selected" : ""}`} onClick={() => setCorrecting(value => !value)} disabled={running} aria-pressed={correcting}><Icon name="edit" size={14}/>{correcting ? "Terminer les corrections" : "Corriger la transcription"}</button>{running && <span className="field-hint">Corrections possibles à la fin du traitement en cours.</span>}</div>}
