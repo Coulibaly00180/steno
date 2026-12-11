@@ -28,7 +28,7 @@ from .db import SessionLocal
 from .exports import write_exports
 from .llm import OUTLINE_MIN_RANGES, final_summary, summarize_chunk, summarize_group, translate_chunk
 from .models import (
-    Chapter, JobDuration, ProcessingJob, Summary, SummaryTemplate, TranscriptSegment, Video, VideoClip, VideoEntityState,
+    Chapter, JobDuration, ProcessingJob, QuizQuestion, Summary, SummaryTemplate, TranscriptSegment, Video, VideoClip, VideoEntityState,
     VideoIndex,
 )
 from .diarization import assign_speakers, diarize
@@ -38,7 +38,7 @@ from .storage import StorageError, can_compact, compact_to_audio, delete_media
 from .gpu_slot import transcription_slot
 from .transcription import StallWatchdog, transcribe_windows
 from .utils import ffprobe_duration, split_text, timestamp
-from . import actions, ai_models, clips, entities, relations, sides, stage_times, tag_suggestions, url_import
+from . import actions, ai_models, clips, entities, quiz, relations, sides, stage_times, tag_suggestions, url_import
 
 _whisper_model = None
 
@@ -68,6 +68,8 @@ ERROR_DIARIZATION_FAILED = "Échec de l'identification des intervenants"
 ERROR_SIDES_SOURCE_MISSING = "L'enregistrement d'origine, nécessaire pour séparer votre micro de l'autre côté, a été supprimé"
 ERROR_COMPACT_FAILED = "Échec de la conversion en audio seul"
 ERROR_ENTITIES_FAILED = "Échec du relevé des personnes, organisations et dates"
+ERROR_QUIZ_FAILED = "Échec de la création du quiz : le modèle de langage ne répond pas"
+ERROR_QUIZ_EMPTY = "Aucune question n'a passé la vérification : le quiz n'a pas été créé"
 ERROR_RELATE_FAILED = "Échec de la recherche des vidéos liées"
 NO_SPEECH_SUMMARY = "Aucun contenu parlé détecté."
 # Room kept in the context window for the final prompt's own instructions.
@@ -951,6 +953,62 @@ def refresh_relations(video_id: str) -> int:
     except Exception:
         logger.warning("Unable to compute the related videos of %s", video_id, exc_info=True)
         return 0
+
+
+def enqueue_quiz_job(video_id: str) -> str | None:
+    """Queue a QUIZ job (feuille de route n° 4, phase 3) unless one is already waiting for this video."""
+    return _enqueue_background(video_id, "QUIZ", "app.worker.run_quiz")
+
+
+def write_video_quiz(video_id: str, *, on_progress=None) -> int:
+    """Questions on the video's transcript, in place of the previous quiz; returns how many were kept."""
+    with SessionLocal() as db:
+        video = db.get(Video, video_id)
+        if video is None:
+            return 0
+        rows = [(segment.start_seconds, segment.end_seconds, segment.text) for segment in video.segments]
+        language = language_name(video.target_language or video.detected_language) or "français"
+        count = quiz.question_count(video.duration_seconds or (rows[-1][1] if rows else 0))
+    found = quiz.generate(rows, language, count, on_progress=on_progress)
+    if not found:
+        return 0
+    model = ai_models.llm_model()
+    with SessionLocal() as db:
+        db.execute(delete(QuizQuestion).where(QuizQuestion.video_id == video_id))
+        for position, item in enumerate(found):
+            db.add(QuizQuestion(
+                id=str(uuid.uuid4()), video_id=video_id, kind=item.kind, question=item.question,
+                choices=json.dumps(item.choices, ensure_ascii=False), answer=item.answer, excerpt=item.excerpt,
+                start_seconds=item.start_seconds, end_seconds=item.end_seconds, position=position, model=model,
+            ))
+        db.commit()
+    return len(found)
+
+
+def run_quiz(job_id: str) -> None:
+    """QUIZ job: checked questions on a video, each with the passage that answers it."""
+    if not _claim(job_id):
+        return
+    try:
+        with SessionLocal() as db:
+            job = db.get(ProcessingJob, job_id)
+            video_id = job.video_id if job else None
+        if video_id is None:
+            raise PipelineError(ERROR_JOB_NOT_FOUND)
+        set_job(job_id, stage="WRITING_QUIZ", progress=5)
+        kept = write_video_quiz(video_id, on_progress=lambda done, total: set_job(job_id, progress=5 + int(90 * done / total)))
+        if kept:
+            set_job(job_id, stage="COMPLETED", status="COMPLETED", progress=100)
+        else:
+            set_job(job_id, stage="FAILED", status="FAILED", error=ERROR_QUIZ_EMPTY)
+    except JobCancelled:
+        logger.info("Quiz job %s cancelled", job_id)
+    except Exception:
+        logger.exception("Quiz job %s failed", job_id)
+        try:
+            set_job(job_id, stage="FAILED", status="FAILED", error=ERROR_QUIZ_FAILED)
+        except JobCancelled:
+            pass
 
 
 def enqueue_relate_job(video_id: str) -> str | None:

@@ -242,7 +242,7 @@ Elle vient de l'étude de **Recall** (recall.it, anciennement getrecall.ai), dé
 |---|---|
 | 1 — « Envoyer à Sténo » depuis le navigateur | livrée (2026-10-03, `docs/specs/envoyer-a-steno.md`) |
 | 2 — Relier les contenus (vidéos liées, connexions, graphe) | livrée le 2026-12-11 (lots A à E ; reste en option l'enrichissement par Kiwix, non commencé) : lot A livré le 2026-12-10 (vidéos liées, onglet « Connexions », entités cliquables, `docs/specs/relier-contenus.md`) ; critère « 4 sur 5 pertinentes sur 30 vidéos » tenu sur une bibliothèque d'évaluation (90 %, 28 vidéos sur 30, `backend/bench/relations/`) ; lot B livré le 2026-12-11 (page Graphe, `/library/graph`, `docs/specs/graphe-bibliotheque.md`), critère « graphe de 1 000 vidéos en moins de 2 s » tenu (API 0,3 s, dessin 1,1 s au plus) ; lot C livré le 2026-12-11 (fiche d'entité complète, « Chercher plus de connexions », `docs/specs/fiche-entite.md`)  ; lot D livré le 2026-12-11 (notes de la vidéo, « Ajouter à la note », `docs/specs/notes-video.md`) ; lot E livré le 2026-12-11 (étiquettes suggérées, acceptées d'un clic, `docs/specs/etiquettes-suggerees.md`) |
-| 3 — Réviser (quiz et révision espacée) | à faire |
+| 3 — Réviser (quiz et révision espacée) | en cours : lot A livré le 2026-12-11 (onglet « Quiz », questions vérifiées par extrait, « Signaler », `docs/specs/quiz.md`) ; critère « 90 % de questions justes » non atteint avec `qwen3:8b` (85 % sur les questions gardées, 122 jugées) ; restent la page « Réviser » et la révision espacée (lot B), l'export Anki (lot C) |
 | 4 — Articles et PDF | à faire, à confirmer après la phase 2 |
 | 5 — Lire et demander mieux | à faire |
 

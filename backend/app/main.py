@@ -162,7 +162,7 @@ LIBRARY_MAX_VIDEOS = 500
 LIBRARY_PAGE_SIZE = 100
 LIBRARY_PAGE_MAX = 500
 # Background jobs (semantic index, entities) and clips: never "the video's job" in the interface.
-BACKGROUND_KINDS = ("INDEX", "ENTITIES", "RELATE", "CLIP")
+BACKGROUND_KINDS = ("INDEX", "ENTITIES", "RELATE", "CLIP", "QUIZ")
 CUSTOM_PROMPT_MAX_CHARS = 2000
 DEFAULT_TEMPLATE_NAME = "Compte-rendu de réunion"
 TERMINAL_JOB_STATUSES = ("COMPLETED", "FAILED", "CANCELLED")
@@ -3176,8 +3176,9 @@ from .routes import clips as clips_routes  # noqa: E402
 from .routes import graph as graph_routes  # noqa: E402
 from .routes import quality as quality_routes  # noqa: E402
 from .routes import series as series_routes  # noqa: E402
+from .routes import quiz as quiz_routes  # noqa: E402
 from .routes import tag_suggestions as tag_suggestions_routes  # noqa: E402
 from .routes import video_notes as video_notes_routes  # noqa: E402
 
-for _module in (actions_routes, clips_routes, series_routes, quality_routes, access_routes, graph_routes, video_notes_routes, tag_suggestions_routes):
+for _module in (actions_routes, clips_routes, series_routes, quality_routes, access_routes, graph_routes, video_notes_routes, tag_suggestions_routes, quiz_routes):
     app.include_router(_module.router)
