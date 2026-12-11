@@ -1,6 +1,6 @@
 # Feuilles de route de Sténo
 
-Les feuilles de route n° 1 et n° 2 n'avaient jamais été écrites dans le dépôt : elles vivaient dans les échanges, et seules les spécifications y renvoient. Ce fichier les regroupe et ouvre la n° 3. La n° 4 (2026-10-03) vient de l'étude de Recall.
+Les feuilles de route n° 1 et n° 2 n'avaient jamais été écrites dans le dépôt : elles vivaient dans les échanges, et seules les spécifications y renvoient. Ce fichier les regroupe et ouvre la n° 3. La n° 4 (2026-10-03) vient de l'étude de Recall. La n° 5 (2026-12-11) porte sur l'amélioration technique de l'existant.
 
 ## Historique
 
@@ -243,7 +243,7 @@ Elle vient de l'étude de **Recall** (recall.it, anciennement getrecall.ai), dé
 | 1 — « Envoyer à Sténo » depuis le navigateur | livrée (2026-10-03, `docs/specs/envoyer-a-steno.md`) |
 | 2 — Relier les contenus (vidéos liées, connexions, graphe) | livrée le 2026-12-11 (lots A à E ; reste en option l'enrichissement par Kiwix, non commencé) : lot A livré le 2026-12-10 (vidéos liées, onglet « Connexions », entités cliquables, `docs/specs/relier-contenus.md`) ; critère « 4 sur 5 pertinentes sur 30 vidéos » tenu sur une bibliothèque d'évaluation (90 %, 28 vidéos sur 30, `backend/bench/relations/`) ; lot B livré le 2026-12-11 (page Graphe, `/library/graph`, `docs/specs/graphe-bibliotheque.md`), critère « graphe de 1 000 vidéos en moins de 2 s » tenu (API 0,3 s, dessin 1,1 s au plus) ; lot C livré le 2026-12-11 (fiche d'entité complète, « Chercher plus de connexions », `docs/specs/fiche-entite.md`)  ; lot D livré le 2026-12-11 (notes de la vidéo, « Ajouter à la note », `docs/specs/notes-video.md`) ; lot E livré le 2026-12-11 (étiquettes suggérées, acceptées d'un clic, `docs/specs/etiquettes-suggerees.md`) |
 | 3 — Réviser (quiz et révision espacée) | livrée le 2026-12-11 (lots A à C : onglet « Quiz » vérifié par extrait, `docs/specs/quiz.md` ; page « Réviser » et révision espacée par paliers fixes, `docs/specs/revision-espacee.md` ; export Anki en texte, `docs/specs/export-anki.md`) ; critère « 90 % de questions justes » non atteint avec `qwen3:8b` (85 %, 122 questions jugées) ; restent en option les questions sur les entités et entre vidéos |
-| 4 — Articles et PDF | à faire, à confirmer après la phase 2 |
+| 4 — Articles et PDF | **mise de côté** le 2026-12-11, à la demande de l'utilisateur : l'idée est gardée telle quelle ci-dessous, à reprendre selon l'usage réel |
 | 5 — Lire et demander mieux | **livrée** le 2026-12-11 (lots A à F ; mode « réfléchir » écarté après mesure) : lot A livré le 2026-12-11 (vue « Lecture » de la transcription, `docs/specs/vue-lecture.md`) ; critère « premier affichage en moins de 1 s sur 6 h » tenu (36 à 42 ms pour 8 000 lignes, défilement sans image au-delà de 7 ms) ; lot B livré le 2026-12-11 (sommaire du résumé, `docs/specs/sommaire-resume.md`) ; lot C livré le 2026-12-11 (chat : passages cités, « Régénérer » à la température 0,5 mesurée, portée par « @ », `docs/specs/chat-lire-mieux.md`) ; mode « réfléchir » écarté le 2026-12-11 après mesure (justesse 76 % → 86 %, mais délai × 3,6 à × 10 : critère non tenu, `docs/specs/mode-reflechir.md`)  ; lot E livré le 2026-12-11 (recherche rapide Ctrl+K : vidéos, personnes, passages ; mots affichés d'abord, 0,3 s, puis le sens, `docs/specs/recherche-rapide.md`) ; lot F livré le 2026-12-11 (premiers pas sur l'accueil, cochés d'après la bibliothèque ; l'assistant `/bienvenue` reste pour l'installation, `docs/specs/premiers-pas.md`) |
 
 ### Carte des dépendances
@@ -322,7 +322,7 @@ Phase 5 — Lire et demander mieux : indépendante, petits lots livrables un par
   - des questions inventées ou ambiguës : la vérification par extrait et un bouton « signaler » y répondent ;
   - un usage incertain en dehors des cours. Le lot commence petit : quiz d'une vidéo, sans page de révision. La suite dépend de l'usage.
 
-### Phase 4 — Articles et PDF (à confirmer)
+### Phase 4 — Articles et PDF (mise de côté le 2026-12-11)
 
 - **Objectif** : résumer, relier et interroger aussi des textes (articles du web, PDF, puis EPUB), pas seulement de l'audio et de la vidéo.
 - **Pour l'utilisateur** : un article ou un PDF s'importe comme une vidéo. On retrouve le même résumé, le même chat, les mêmes entités, dans le même graphe.
@@ -382,3 +382,103 @@ Phase 5 — Lire et demander mieux : indépendante, petits lots livrables un par
 - [Documentation](https://docs.recall.it/) ; [graphe](https://docs.recall.it/deep-dives/graph/overview) ; [quiz et révision espacée](https://docs.recall.it/deep-dives/quiz-and-spaced-repetition) ; [chat](https://docs.recall.it/deep-dives/chat/overview) ; [navigation augmentée](https://docs.recall.it/deep-dives/recall-augmented-browsing) ; [API](https://docs.recall.it/developer/api) ; [MCP](https://docs.recall.it/developer/mcp) ; [feuille de route de Recall](https://docs.recall.it/recall-roadmap)
 - [Notes de version](https://feedback.recall.it/changelog)
 - Captures d'écran de l'utilisateur, 2026-10-03 (dossier local `captures/`, non versionné)
+
+## Feuille de route n° 5 — « Améliorer l'existant » (technique et performance)
+
+### D'où elle vient
+
+Le 2026-12-11, une fois la phase 5 de la n° 4 livrée, l'utilisateur a demandé de passer à l'amélioration technique de l'existant, plutôt qu'à de nouvelles fonctions. La phase 4 de la n° 4 (articles et PDF) est mise de côté le même jour.
+
+Les pistes viennent d'une revue faite ce jour-là sur la pile GPU, avec des chiffres relevés sur le poste :
+
+| Constat | Mesure |
+|---|---|
+| Whisper interrogeait Hugging Face à chaque chargement, donc à chaque tâche | chargement 9,3 à 21,5 s, contre 2,3 à 3,1 s depuis le cache seul ; **corrigé le jour même** (phase 0) |
+| Le coût fixe de chaque traitement pèse sur les médias courts | sur 8 médias de 19 s à 2 min : 18 à 30 s de transcription et 5 à 11 s de résumé des blocs, quelle que soit la durée. Après la phase 0, sur un clip de 17 s : 13 à 14 s à chaud, mais 18 s de transcription, 79 s de résumé des blocs et 7,9 s d'indexation pour le premier traitement après un redémarrage |
+| Images Docker lourdes | `web` 1,43 Go (`next start` avec tout `node_modules`) ; `api`, `scheduler` et `migrate` 2,65 Go ; `worker` et `live` 6,3 Go. Toutes les images Python installent les mêmes dépendances |
+| Tests longs | `backend-tests` : 4 min à chaque changement (653 tests) |
+| Code difficile à parcourir | `backend/app/main.py` : 3 278 lignes, 95 routes, alors que les domaines récents ont chacun leur routeur dans `app/routes/` |
+
+Les médias longs (6 h) restent le cas nominal. Une seconde de coût fixe n'y compte pas, mais elle compte pour les imports courts : extension, dossier surveillé, enregistrements de quelques minutes.
+
+### Statut
+
+| Phase | Statut |
+|---|---|
+| 0 — Whisper sans appel réseau | **livrée** le 2026-12-11 (`docs/specs/whisper-local.md`) : clip court traité en 13 à 14 s au lieu de 32 à 49 s ; page Modèles et assistant affichent le bon processeur |
+| 1 — Le coût fixe de chaque traitement | à faire |
+| 2 — Images Docker plus légères | à faire |
+| 3 — Tests plus rapides | à faire |
+| 4 — Découper `main.py` | à faire |
+
+### Carte des dépendances
+
+```
+Phase 0 — Whisper sans réseau (livrée) ──> Phase 1 — Coût fixe (mesure à froid et à chaud)
+
+Phase 2 — Images ──────> (indépendante ; la séparation des dépendances profite de la phase 4)
+Phase 3 — Tests ───────> (indépendante ; à faire avant la phase 4, qui déplace beaucoup de code)
+Phase 4 — main.py ─────> (après la phase 3)
+```
+
+### Phase 1 — Le coût fixe de chaque traitement (recommandée, en premier)
+
+- **Objectif** : qu'un import court soit traité en quelques secondes, même juste après un redémarrage.
+- **Livrables** :
+  - une mesure, étape par étape, à froid et à chaud. À froid, il faut relire Whisper sur le disque (1,6 Go, 5,4 s mesurées), initialiser CUDA, puis charger qwen3 et bge-m3 dans Ollama. À chaud, ils sont déjà chargés ;
+  - selon la mesure :
+    - préparer le premier traitement dès le démarrage du worker : modèles lus une fois, `keep_alive` d'Ollama réglé ;
+    - ou garder Whisper chargé entre deux tâches, dans un processus qui dure (worker sans fork, ou service dédié comme `live`), seulement si la mémoire vidéo le permet ;
+  - les chiffres dans une spécification, y compris pour les pistes écartées.
+- **Dépendances** : phase 0.
+- **Critère de sortie** :
+  - le premier traitement d'un clip de 30 s après un redémarrage ne dépasse pas deux fois un traitement à chaud ;
+  - aucune régression mesurée sur une vidéo de 3 h, en particulier sur le résumé des blocs.
+- **Risques** : la mémoire vidéo. Whisper gardé pendant le résumé avait fait déborder la carte : 58 min au lieu de 2 pour les blocs d'une conférence de 3 h (`release_whisper_model`, `worker.py`). Tout modèle gardé doit être libéré avant les étapes du LLM, ou tenir à côté avec la marge mesurée.
+
+### Phase 2 — Images Docker plus légères (recommandée)
+
+- **Objectif** : moins d'espace disque, des reconstructions et des mises à jour plus rapides, sur le poste comme chez un utilisateur de l'installeur Windows.
+- **Livrables** :
+  - `web` en sortie `standalone` de Next.js, avec une image qui ne garde que le serveur produit ;
+  - des dépendances séparées pour l'API, le scheduler et les migrations, sans Whisper ni la diarisation quand ils ne s'en servent pas. L'API n'importe faster-whisper que pour la liste des modèles (`_whisper_cached`, `main.py`) ;
+  - la taille et le temps de reconstruction, avant et après.
+- **Dépendances** : aucune.
+- **Critère de sortie** : image `web` divisée au moins par trois ; images `api`, `scheduler` et `migrate` réduites d'au moins 1 Go ; les deux suites de tests et un traitement de bout en bout passent.
+- **Risques** :
+  - une dépendance découverte à l'exécution seulement : il faut une vérification de bout en bout, pas seulement les tests ;
+  - l'installeur Windows et le service `restore` reposent sur ces images : à vérifier aussi.
+
+### Phase 3 — Tests plus rapides (optionnelle, confort de développement)
+
+- **Objectif** : raccourcir la boucle « changer, tester », aujourd'hui de 4 min côté backend.
+- **Livrables** :
+  - les tests les plus lents (`pytest --durations`) et la cause de chacun : base recréée, attentes, fixtures coûteuses ;
+  - les corrections qui ne changent pas ce qui est vérifié ;
+  - si cela ne suffit pas, l'exécution en parallèle (`pytest-xdist`), avec une base PostgreSQL par processus : les tests d'intégration suppriment le schéma `public`.
+- **Dépendances** : aucune.
+- **Critère de sortie** : `backend-tests` en moins de 2 min, avec le même nombre de tests et aucun test rendu moins strict.
+- **Risques** : des tests qui dépendent de l'ordre d'exécution, révélés par le parallélisme.
+
+### Phase 4 — Découper `main.py` (recommandée, après la phase 3)
+
+- **Objectif** : un fichier par domaine, comme les routeurs récents, pour qu'une modification ne demande plus de parcourir 3 278 lignes.
+- **Livrables** :
+  - les routes de la vidéo, du chat, de la bibliothèque, du glossaire, des entités et des modèles déplacées dans `app/routes/`, un routeur chacun ;
+  - les fonctions partagées dans des modules nommés ;
+  - les fixtures de test (`MODULES` de `tests/test_phase7.py`) et le tableau « Repères du code » d'`AGENTS.md` mis à jour.
+- **Dépendances** : phase 3, pour que chaque étape du déplacement se vérifie vite.
+- **Critère de sortie** :
+  - `main.py` sous 800 lignes ;
+  - le schéma OpenAPI identique avant et après (mêmes routes, mêmes paramètres, mêmes réponses) ;
+  - les deux suites de tests passent sans modification des assertions.
+- **Risques** : les modules qui ouvrent leur propre session doivent rejoindre les fixtures qui remplacent la base. Sinon, les tests touchent une base absente ou, pire, la mauvaise.
+
+### Plus tard, selon l'usage
+
+- **La recherche à grande échelle** : à 3 000 vidéos d'une heure, la recherche coûte 545 ms, dont 389 ms de classement par pertinence (`ts_rank`, `docs/specs/performance-bibliotheque.md`). C'est inutile tant que la bibliothèque reste petite.
+- **`globals.css`** (65 Ko, un seul fichier) : le découper par domaine faciliterait la lecture, sans gain pour l'utilisateur.
+
+### Volontairement écarté
+
+- Changer de modèle de transcription ou de LLM pour gagner du temps : ce sont des choix de qualité, mesurés par le corpus de référence et le banc « voix », pas des optimisations techniques.

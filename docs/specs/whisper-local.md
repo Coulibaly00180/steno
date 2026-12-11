@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Statut | Livré (2026-12-11) |
-| Origine | Revue technique de l'existant du 2026-12-11 (pistes d'amélioration avant la feuille de route n° 5) : point 1, « Whisper contacte Hugging Face à chaque transcription », et le défaut d'affichage du processeur |
+| Origine | Feuille de route n° 5 : phase 0 (revue technique de l'existant du 2026-12-11) ; point 1 de la revue, « Whisper contacte Hugging Face à chaque transcription », et le défaut d'affichage du processeur |
 | Migration | aucune |
 
 ## Le problème
