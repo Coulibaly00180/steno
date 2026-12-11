@@ -14,7 +14,7 @@ export type VideoSummary = {
   snippet?: { text: string; ranges: [number, number][]; source: string; start_seconds: number | null } | null;
 };
 
-function Highlighted({ text, ranges }: { text: string; ranges: [number, number][] }) {
+export function Highlighted({ text, ranges }: { text: string; ranges: [number, number][] }) {
   const parts: React.ReactNode[] = [];
   let cursor = 0;
   for (const [start, end] of ranges) {

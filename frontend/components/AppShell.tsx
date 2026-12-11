@@ -7,6 +7,7 @@ import { Icon } from "./Icons";
 import { serviceLabels, useSystemStatus, type ServiceName, type ServiceState } from "../lib/status";
 import { goToLogin } from "../lib/api";
 import { accessStatus } from "../lib/access";
+import QuickSearch, { openQuickSearch } from "./QuickSearch";
 
 const nav = [
   { href: "/", label: "Accueil", icon: "home" as const },
@@ -70,6 +71,7 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
   return <div className="app-shell">
     <aside className="sidebar">
       <Link href="/" className="brand-lockup" aria-label="Sténo, accueil"><span className="brand-mark"><i /></span><span className="brand-name">Sténo</span></Link>
+      <button type="button" className="nav-item nav-button quick-search-button" onClick={openQuickSearch} aria-keyshortcuts="Control+K" title="Recherche rapide (Ctrl+K)"><Icon name="search"/><span className="nav-label">Rechercher</span><kbd>Ctrl K</kbd></button>
       <nav className="sidebar-nav" aria-label="Navigation principale">
         {nav.map(item => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
@@ -87,5 +89,6 @@ function Shell({ children, pathname }: { children: ReactNode; pathname: string }
       <div className="theme-switch" aria-label="Thème"><button className={theme === "light" ? "selected" : ""} onClick={() => chooseTheme("light")}><Icon name="sun" size={13}/>Clair</button><button className={theme === "dark" ? "selected" : ""} onClick={() => chooseTheme("dark")}><Icon name="moon" size={13}/>Sombre</button></div>
     </aside>
     <main className="app-main">{children}</main>
+    <QuickSearch />
   </div>;
 }
