@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import QuizCard from "../../components/QuizCard";
-import { api, formatDuration } from "../../lib/api";
-import { endOfToday, nextReview, sendAnswer, stages, type Question, type Stage } from "../../lib/quiz";
+import { Icon } from "../../components/Icons";
+import { API, api, formatDuration } from "../../lib/api";
+import { ANKI_HINT, endOfToday, nextReview, sendAnswer, stages, type Question, type Stage } from "../../lib/quiz";
 
 type ReviewQuestion = Question & { video_id: string; video_title: string };
 type Review = {
@@ -95,8 +96,11 @@ export default function ReviewPage() {
             {!left && review.next_due_at ? ` · prochaine révision : ${nextReview(review.next_due_at)}` : ""}</p>
           <p className="field-hint">{stages.map(stage => `${review.stages[stage.value]} ${review.stages[stage.value] > 1 ? stage.many : stage.one}`).join(" · ")}</p>
         </div>
-        {!!left && (session === null || finished) && <button type="button" className="btn primary" onClick={start} disabled={loading}>
-          {session === null ? `Commencer (${Math.min(left, SESSION)} question${Math.min(left, SESSION) > 1 ? "s" : ""})` : `Continuer (${Math.min(left, SESSION)} de plus)`}</button>}
+        <div className="row">
+          {!!left && (session === null || finished) && <button type="button" className="btn primary" onClick={start} disabled={loading}>
+            {session === null ? `Commencer (${Math.min(left, SESSION)} question${Math.min(left, SESSION) > 1 ? "s" : ""})` : `Continuer (${Math.min(left, SESSION)} de plus)`}</button>}
+          <a className="btn" href={`${API}/quiz/anki.txt`} title={ANKI_HINT}><Icon name="download" size={14} />Anki .txt</a>
+        </div>
       </div>
     </section>}
 

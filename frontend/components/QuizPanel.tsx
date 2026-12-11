@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, formatDuration } from "../lib/api";
-import { sendAnswer, type Question } from "../lib/quiz";
+import { API, api, formatDuration } from "../lib/api";
+import { ANKI_HINT, sendAnswer, type Question } from "../lib/quiz";
 import { Icon } from "./Icons";
 import QuizCard from "./QuizCard";
 
@@ -87,9 +87,12 @@ export default function QuizPanel({ videoId, completed, onSeek }: { videoId: str
   return <section className="card quiz-panel">
     <div className="spread">
       <h2>Quiz</h2>
-      {completed && !job && <button type="button" className="btn small" onClick={() => void create()} disabled={asking}
-        title={questions.length ? "Remplacer ce quiz par de nouvelles questions" : undefined}>
-        {asking ? "Lancement…" : questions.length ? <><Icon name="sparkle" size={12} />Régénérer</> : "Créer un quiz"}</button>}
+      <div className="row">
+        {completed && !job && <button type="button" className="btn small" onClick={() => void create()} disabled={asking}
+          title={questions.length ? "Remplacer ce quiz par de nouvelles questions" : undefined}>
+          {asking ? "Lancement…" : questions.length ? <><Icon name="sparkle" size={12} />Régénérer</> : "Créer un quiz"}</button>}
+        {!!questions.length && <a className="btn small" href={`${API}/quiz/anki.txt?video_id=${videoId}`} title={ANKI_HINT}><Icon name="download" size={12} />Anki .txt</a>}
+      </div>
     </div>
     {message && <p className="success-note" role="status">{message}</p>}
     {error && <div className="error" role="alert">{error}</div>}
