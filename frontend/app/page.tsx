@@ -7,6 +7,7 @@ import { api, formatBytes, formatDuration, uploadForm } from "../lib/api";
 import { Icon } from "../components/Icons";
 import LinkImport, { type LinkItem } from "../components/LinkImport";
 import VideoTable from "../components/VideoTable";
+import FirstSteps from "../components/FirstSteps";
 import { useSystemStatus } from "../lib/status";
 import { useVideoList } from "../lib/library";
 import { CUSTOM_PROMPT_MAX_CHARS, VOCABULARY_MAX_CHARS, safeStorage, sourceLanguages, sourcePolicies, splitTerms, summaryLengths, targetLanguages, wordBudget, type SourcePolicy, type SummaryLength } from "../lib/analysis";
@@ -261,6 +262,7 @@ export default function Home() {
   return <div className="page">
     <header className="page-header"><h1>Analyser une vidéo</h1><p>Transcrivez, traduisez et résumez vos vidéos avec votre IA locale.</p></header>
     <StatusBanner status={status} />
+    <FirstSteps latestVideoId={recent.videos?.find(video => video.status === "COMPLETED")?.id ?? null} refresh={recent.videos} />
     <div className="segmented import-mode" role="radiogroup" aria-label="Source de l'import"><button type="button" role="radio" aria-checked={mode === "file"} className={mode === "file" ? "selected" : ""} onClick={() => setMode("file")} disabled={busy}><Icon name="upload" size={14}/> Fichier</button><button type="button" role="radio" aria-checked={mode === "link"} className={mode === "link" ? "selected" : ""} onClick={() => setMode("link")} disabled={busy}><Icon name="link" size={14}/> Lien</button><Link className="text-link record-link" href="/record"><Icon name="mic" size={14}/> ou enregistrer depuis le navigateur</Link></div>
     <form onSubmit={submit}>
       <input ref={fileInput} hidden type="file" multiple accept="video/*,audio/*,.mkv,.flac,.ogv,.ogg,.oga,.opus" onChange={event => addFiles(event.target.files)} />

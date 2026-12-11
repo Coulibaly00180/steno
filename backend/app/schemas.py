@@ -521,3 +521,9 @@ class OnboardingSettings(BaseModel):
     """First-launch assistant (n°19): shown until finished or skipped."""
 
     done: bool = False
+
+
+class FirstStepsSettings(BaseModel):
+    """The home page's first steps (feuille de route n° 4, phase 5): hidden by the reader, or shown until all done."""
+
+    hidden: bool = False

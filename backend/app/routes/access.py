@@ -9,8 +9,8 @@ from sqlalchemy import delete, func, select
 from .. import app_settings, auth
 from ..config import settings
 from ..db import SessionLocal
-from ..models import AccessToken, Video
-from ..schemas import AccessSettings, AccessTokenIn, LoginIn, OnboardingSettings, PasswordIn
+from ..models import AccessToken, LibraryMessage, QuizQuestion, Speaker, Video, VideoChatMessage
+from ..schemas import AccessSettings, AccessTokenIn, FirstStepsSettings, LoginIn, OnboardingSettings, PasswordIn
 
 router = APIRouter()
 
@@ -204,3 +204,32 @@ def put_onboarding(payload: OnboardingSettings):
         app_settings.save(db, app_settings.ONBOARDING, payload)
         db.commit()
     return get_onboarding()
+
+
+# --- First steps (feuille de route n° 4, phase 5) ---------------------------------------------------
+
+def _exists(db, query) -> bool:
+    return db.scalar(query.limit(1)) is not None
+
+
+@router.get("/settings/first-steps")
+def get_first_steps():
+    """Each step is ticked from what the library holds, never by hand: it stays true after the fact."""
+    with SessionLocal() as db:
+        state = app_settings.load(db, app_settings.FIRST_STEPS, FirstStepsSettings)
+        steps = {
+            "import": _exists(db, select(Video.id)),
+            "ask": _exists(db, select(VideoChatMessage.id).where(VideoChatMessage.role == "user"))
+            or _exists(db, select(LibraryMessage.id).where(LibraryMessage.role == "user")),
+            "rename": _exists(db, select(Speaker.id).where(Speaker.name.is_not(None))),
+            "review": _exists(db, select(QuizQuestion.id).where(QuizQuestion.reviews > 0)),
+        }
+    return {"hidden": state.hidden, "steps": steps}
+
+
+@router.put("/settings/first-steps")
+def put_first_steps(payload: FirstStepsSettings):
+    with SessionLocal() as db:
+        app_settings.save(db, app_settings.FIRST_STEPS, payload)
+        db.commit()
+    return get_first_steps()
