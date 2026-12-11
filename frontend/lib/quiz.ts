@@ -1,6 +1,9 @@
 // Quiz questions and their spaced review (feuille de route n° 4, phase 3) — mirror of backend/app/review.py.
 import { api } from "./api";
 
+// Lot C: the export for Anki (backend/app/anki.py), read by its text import.
+export const ANKI_HINT = "Les questions pour Anki (2.1.54 ou plus récent) : Fichier › Importer. Importer à nouveau met à jour les cartes, sans doublon.";
+
 export type Stage = "new" | "learning" | "practiced" | "confident" | "mastered";
 export type Question = {
   id: string; kind: "qcm" | "vrai_faux" | "carte"; question: string; choices: string[]; answer: string;

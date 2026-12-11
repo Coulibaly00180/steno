@@ -7,11 +7,12 @@ from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 
-from .. import review
+from .. import anki, review
 from ..db import SessionLocal
 from ..main import ACTIVE_JOB_STATUSES, _video_or_404
 from ..models import ProcessingJob, QuizQuestion, Video, utcnow
-from ..notes import video_title
+from ..notes import safe_name, video_title
+from .actions import _file_response
 from ..worker import enqueue_quiz_job
 
 router = APIRouter()
@@ -136,3 +137,21 @@ def review_today(until: datetime | None = None, limit: int = Query(review.SESSIO
             ],
             "due": due_count, "week": week, "stages": stages, "total": sum(stages.values()), "next_due_at": next_due,
         }
+
+
+@router.get("/quiz/anki.txt")
+def export_anki(video_id: str | None = None):
+    """The questions still asked, as a text file for Anki: one video, or all of them."""
+    with SessionLocal() as db:
+        title = None
+        if video_id is not None:
+            title = video_title(_video_or_404(db, video_id))
+        query = (select(QuizQuestion, Video).join(Video, Video.id == QuizQuestion.video_id)
+                 .where(QuizQuestion.reported_at.is_(None)).order_by(Video.created_at, QuizQuestion.position))
+        if video_id is not None:
+            query = query.where(QuizQuestion.video_id == video_id)
+        rows = [(row, video_title(video)) for row, video in db.execute(query)]
+    if not rows:
+        raise HTTPException(404, "Aucune question à exporter")
+    name = f"Sténo - {safe_name(title)} - Anki.txt" if title else "Sténo - quiz - Anki.txt"
+    return _file_response(anki.to_text(rows), "text/plain; charset=utf-8", name)
