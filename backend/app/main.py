@@ -152,6 +152,10 @@ from .worker import DEFAULT_TEMPLATE, enqueue_entities_job, enqueue_index_job, e
 logger = logging.getLogger(__name__)
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 CHAT_HISTORY_LIMIT = 12
+# « Régénérer » (feuille de route n° 4, phase 5, lot C): at CHAT_TEMPERATURE two answers to the same question
+# were near copies (similarity 0.92 on average, one pair identical); at 0.5, 0.55; at 0.8 no more different
+# (0.62). Measured on 3 questions about one video, 2 answers each (docs/specs/chat-lire-mieux.md).
+REGENERATE_TEMPERATURE = 0.5
 CHAT_CONTEXT_LIMIT = 30000
 # Beyond CHAT_CONTEXT_LIMIT, the chat reads the passages closest to the question (n°6).
 CHAT_PASSAGES = 12
@@ -506,6 +510,7 @@ def list_videos(
     language: str | None = Query(None, max_length=32),
     tag: str | None = Query(None, max_length=TAG_MAX_CHARS),
     entity: int | None = None,
+    series_id: str | None = Query(None, max_length=64),
     created_after: datetime | None = None,
     created_before: datetime | None = None,
     mode: str = Query("hybrid", pattern="^(hybrid|exact)$"),
@@ -532,6 +537,9 @@ def list_videos(
             filters.append(Video.tags.any(func.lower(Tag.name) == tag.strip().lower()))
         if entity is not None:
             filters.append(Video.id.in_(select(EntityMention.video_id).where(EntityMention.entity_id == entity)))
+        if series_id:
+            # The meetings of a series: one of the scopes a library question may take (feuille de route n° 4, phase 5, lot C).
+            filters.append(Video.series_id == series_id)
         if created_after:
             filters.append(Video.created_at >= created_after)
         if created_before:
@@ -1126,8 +1134,12 @@ def _passages_context(db, video: Video, question: str, history: list[tuple[str, 
     )
 
 
-def _chat_inputs(video_id: str, question: str) -> tuple[list[tuple[str, str]], str, str, list[str]]:
-    """History, context, fallback language and vocabulary of a question on a video."""
+def _chat_inputs(
+    video_id: str, question: str, exclude: tuple[str, ...] = ()
+) -> tuple[list[tuple[str, str]], str, str, list[str]]:
+    """History, context, fallback language and vocabulary of a question on a video.
+
+    `exclude`: messages left out of the history (the exchange being regenerated)."""
     with SessionLocal() as db:
         video = db.get(Video, video_id)
         if not video:
@@ -1136,7 +1148,7 @@ def _chat_inputs(video_id: str, question: str) -> tuple[list[tuple[str, str]], s
             raise HTTPException(409, "La transcription n'est pas encore disponible")
         history_rows = list(db.scalars(
             select(VideoChatMessage)
-            .where(VideoChatMessage.video_id == video_id)
+            .where(VideoChatMessage.video_id == video_id, VideoChatMessage.id.not_in(exclude))
             .order_by(desc(VideoChatMessage.created_at))
             .limit(CHAT_HISTORY_LIMIT)
         ))
@@ -1165,13 +1177,20 @@ def _chat_inputs(video_id: str, question: str) -> tuple[list[tuple[str, str]], s
     return history, context, fallback_language, vocabulary
 
 
-def _save_chat_exchange(video_id: str, question: str, answer: str, *, interrupted: bool = False) -> list[VideoChatMessage]:
+def _save_chat_exchange(
+    video_id: str, question: str, answer: str, *, interrupted: bool = False, replaces: tuple[str, ...] = ()
+) -> list[VideoChatMessage]:
+    """Save a question and its answer; `replaces`: the regenerated exchange, removed in the same commit."""
     with SessionLocal() as db:
+        if replaces:
+            db.execute(delete(VideoChatMessage).where(VideoChatMessage.id.in_(replaces), VideoChatMessage.video_id == video_id))
         # Persist both messages only once some answer exists: the history never
         # contains an orphaned question from an unavailable model.
-        user_message = VideoChatMessage(id=str(uuid.uuid4()), video_id=video_id, role="user", content=question)
+        now = utcnow()
+        user_message = VideoChatMessage(id=str(uuid.uuid4()), video_id=video_id, role="user", content=question, created_at=now)
         assistant_message = VideoChatMessage(
-            id=str(uuid.uuid4()), video_id=video_id, role="assistant", content=answer, interrupted=interrupted
+            id=str(uuid.uuid4()), video_id=video_id, role="assistant", content=answer, interrupted=interrupted,
+            created_at=now + timedelta(milliseconds=1),
         )
         db.add_all([user_message, assistant_message])
         db.commit()
@@ -1212,9 +1231,42 @@ async def stream_video_answer(video_id: str, payload: ChatQuestion):
     stops the generation; what was written so far is kept, flagged
     `interrupted`, so a long answer is never lost.
     """
-    history, context, fallback_language, vocabulary = await run_in_threadpool(_chat_inputs, video_id, payload.question)
+    return await _stream_video_exchange(video_id, payload.question)
+
+
+def _last_video_exchange(video_id: str, message_id: str) -> tuple[str, str]:
+    """The question (id, text) of a video's latest answer, which `message_id` must be: only it is regenerated."""
+    with SessionLocal() as db:
+        if not db.get(Video, video_id):
+            raise HTTPException(404, "Vidéo introuvable")
+        last = list(db.scalars(
+            select(VideoChatMessage).where(VideoChatMessage.video_id == video_id)
+            .order_by(desc(VideoChatMessage.created_at), VideoChatMessage.role).limit(2)
+        ))
+        if len(last) < 2 or last[0].id != message_id or last[0].role != "assistant" or last[1].role != "user":
+            raise HTTPException(409, "Seule la dernière réponse peut être régénérée")
+        return last[1].id, last[1].content
+
+
+@app.post("/videos/{video_id}/chat/messages/{message_id}/regenerate")
+async def regenerate_video_answer(video_id: str, message_id: str):
+    """A new answer to the latest question (feuille de route n° 4, phase 5, lot C), as Server-Sent Events.
+
+    Same events as /chat/stream. The previous answer and its question are replaced only once the new answer
+    has some text: an unavailable model leaves them as they were.
+    """
+    question_id, question = await run_in_threadpool(_last_video_exchange, video_id, message_id)
+    return await _stream_video_exchange(
+        video_id, question, replaces=(question_id, message_id), temperature=REGENERATE_TEMPERATURE
+    )
+
+
+async def _stream_video_exchange(
+    video_id: str, question: str, *, replaces: tuple[str, ...] = (), temperature: float = CHAT_TEMPERATURE
+) -> StreamingResponse:
+    history, context, fallback_language, vocabulary = await run_in_threadpool(_chat_inputs, video_id, question, replaces)
     prompt = video_answer_prompt(
-        payload.question, context, history, fallback_language=fallback_language, vocabulary=vocabulary
+        question, context, history, fallback_language=fallback_language, vocabulary=vocabulary
     )
 
     async def events():
@@ -1226,11 +1278,11 @@ async def stream_video_answer(video_id: str, payload: ChatQuestion):
             nonlocal saved
             answer = "".join(pieces).strip()
             if saved is None and answer:
-                saved = _save_chat_exchange(video_id, payload.question, answer, interrupted=interrupted)
+                saved = _save_chat_exchange(video_id, question, answer, interrupted=interrupted, replaces=replaces)
             return saved
 
         try:
-            async for piece in stream_chat(prompt, temperature=CHAT_TEMPERATURE, max_output_tokens=CHAT_MAX_OUTPUT_TOKENS):
+            async for piece in stream_chat(prompt, temperature=temperature, max_output_tokens=CHAT_MAX_OUTPUT_TOKENS):
                 pieces.append(piece)
                 yield _sse("delta", {"text": piece})
             if not "".join(pieces).strip():
@@ -1825,15 +1877,17 @@ def _conversation_out(conversation: LibraryConversation) -> dict:
     }
 
 
-def _library_prepare(payload: LibraryQuestion) -> dict:
-    """Conversation, history and numbered passages closest to the question, among the indexed videos in scope."""
+def _library_prepare(payload: LibraryQuestion, exclude: tuple[str, ...] = ()) -> dict:
+    """Conversation, history and numbered passages closest to the question, among the indexed videos in scope.
+
+    `exclude`: messages left out of the history (the exchange being regenerated)."""
     with SessionLocal() as db:
         conversation = _conversation_or_404(db, payload.conversation_id) if payload.conversation_id else None
         if conversation is not None:
             video_ids = json.loads(conversation.video_ids)
             history = [
                 (message.role, message.content[:LIBRARY_HISTORY_ANSWER_CHARS])
-                for message in conversation.messages[-LIBRARY_HISTORY_MESSAGES:]
+                for message in [message for message in conversation.messages if message.id not in exclude][-LIBRARY_HISTORY_MESSAGES:]
             ]
         else:
             video_ids = payload.video_ids
@@ -1892,13 +1946,19 @@ def _library_prepare(payload: LibraryQuestion) -> dict:
     }
 
 
-def _save_library_exchange(conversation_id: str, question: str, answer: str, sources: list[dict], *, interrupted: bool) -> str | None:
-    """Save the question and its answer; returns the answer's id (None: the conversation was deleted meanwhile)."""
+def _save_library_exchange(
+    conversation_id: str, question: str, answer: str, sources: list[dict], *, interrupted: bool, replaces: tuple[str, ...] = ()
+) -> str | None:
+    """Save the question and its answer; returns the answer's id (None: the conversation was deleted meanwhile).
+
+    `replaces`: the regenerated exchange, removed in the same commit."""
     answer_id = str(uuid.uuid4())
     with SessionLocal() as db:
         conversation = db.get(LibraryConversation, conversation_id)
         if conversation is None:
             return None
+        if replaces:
+            db.execute(delete(LibraryMessage).where(LibraryMessage.id.in_(replaces), LibraryMessage.conversation_id == conversation_id))
         now = utcnow()
         db.add(LibraryMessage(id=str(uuid.uuid4()), conversation_id=conversation_id, role="user", content=question, created_at=now))
         db.add(LibraryMessage(
@@ -1927,7 +1987,39 @@ async def stream_library_answer(payload: LibraryQuestion):
     saved}. The exchange is kept in a conversation; what was written before the
     reader left, or before the model failed, is kept too, flagged `interrupted`.
     """
-    prepared = await run_in_threadpool(_library_prepare, payload)
+    return await _stream_library_exchange(payload)
+
+
+def _last_library_exchange(message_id: str) -> tuple[str, str, str]:
+    """Conversation id, question id and question of a conversation's latest answer, which `message_id` must be."""
+    with SessionLocal() as db:
+        message = db.get(LibraryMessage, message_id)
+        if message is None or message.role != "assistant":
+            raise HTTPException(404, "Réponse introuvable")
+        messages = _conversation_or_404(db, message.conversation_id).messages
+        if len(messages) < 2 or messages[-1].id != message_id or messages[-2].role != "user":
+            raise HTTPException(409, "Seule la dernière réponse peut être régénérée")
+        return message.conversation_id, messages[-2].id, messages[-2].content
+
+
+@app.post("/library/messages/{message_id}/regenerate")
+async def regenerate_library_answer(message_id: str):
+    """A new answer to a conversation's latest question (feuille de route n° 4, phase 5, lot C).
+
+    Same events as /library/chat/stream; the passages are searched again. The previous answer and its
+    question are replaced only once the new answer has some text.
+    """
+    conversation_id, question_id, question = await run_in_threadpool(_last_library_exchange, message_id)
+    return await _stream_library_exchange(
+        LibraryQuestion(question=question, conversation_id=conversation_id),
+        replaces=(question_id, message_id), temperature=REGENERATE_TEMPERATURE,
+    )
+
+
+async def _stream_library_exchange(
+    payload: LibraryQuestion, *, replaces: tuple[str, ...] = (), temperature: float = CHAT_TEMPERATURE
+) -> StreamingResponse:
+    prepared = await run_in_threadpool(_library_prepare, payload, replaces)
     conversation_id, sources = prepared["conversation_id"], prepared["sources"]
     prompt = library_answer_prompt(payload.question, prepared["text"], prepared["history"])
 
@@ -1939,7 +2031,9 @@ async def stream_library_answer(payload: LibraryQuestion):
             nonlocal saved
             answer = "".join(pieces).strip()
             if not saved and answer:
-                saved = _save_library_exchange(conversation_id, payload.question, answer, sources, interrupted=interrupted)
+                saved = _save_library_exchange(
+                    conversation_id, payload.question, answer, sources, interrupted=interrupted, replaces=replaces
+                )
             return saved is not None
 
         try:
@@ -1947,7 +2041,7 @@ async def stream_library_answer(payload: LibraryQuestion):
                 "conversation_id": conversation_id, "sources": sources,
                 "searched": prepared["searched"], "skipped": prepared["skipped"],
             })
-            async for piece in stream_chat(prompt, temperature=CHAT_TEMPERATURE, max_output_tokens=CHAT_MAX_OUTPUT_TOKENS * 2):
+            async for piece in stream_chat(prompt, temperature=temperature, max_output_tokens=CHAT_MAX_OUTPUT_TOKENS * 2):
                 pieces.append(piece)
                 yield _sse("delta", {"text": piece})
             answer = "".join(pieces).strip()

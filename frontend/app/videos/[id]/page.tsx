@@ -25,6 +25,7 @@ import NotesPanel from "../../../components/NotesPanel";
 import { useVideoEntities } from "../../../lib/entityLinks";
 import { safeStorage } from "../../../lib/analysis";
 import { formatReading, readingMinutes } from "../../../lib/paragraphs";
+import { textAt } from "../../../lib/citations";
 import { TERMINAL_STATUSES as TERMINAL, cancelJob, queueText, stageLabels as stages, type Job } from "../../../lib/jobs";
 import { useJobNotifications } from "../../../lib/notifications";
 
@@ -196,6 +197,7 @@ export default function VideoPage() {
     const speaker = segment.speaker_id != null ? speakersById.get(segment.speaker_id) : undefined;
     return { key: `s${segment.id}`, id: segment.id, start: segment.start_seconds, end: segment.end_seconds, time: formatDuration(segment.start_seconds), text: segment.text, speakerId: segment.speaker_id ?? null, speaker: speaker?.label, color: speaker ? speakerColor(speaker.position) : undefined, doubts: segment.doubts };
   }), [video?.segments, speakersById]);
+  const excerptAt = useCallback((seconds: number) => textAt(video?.segments ?? [], seconds), [video?.segments]);
   const readingTime = useMemo(() => readingMinutes(transcriptLines), [transcriptLines]);
   // Corrections are made line by line.
   const paragraphView = readingView && !correcting;
@@ -265,7 +267,7 @@ export default function VideoPage() {
       <TranscriptSearch label="la traduction" lines={translationLines} query={translationQuery} onQueryChange={setTranslationQuery} empty="Aucune traduction demandée." />
     </>}
 
-    <VideoChat videoId={video.id} active={tab === "chat"} hasTranscript={!!video.transcript_text} chatMode={video.chat_mode} duration={video.duration_seconds} onSeek={canPlay ? seek : undefined} onError={setError} />
+    <VideoChat videoId={video.id} active={tab === "chat"} hasTranscript={!!video.transcript_text} chatMode={video.chat_mode} duration={video.duration_seconds} onSeek={canPlay ? seek : undefined} excerptAt={excerptAt} onError={setError} />
 
     {completed && canPlay && <ClipsPanel videoId={video.id} duration={video.duration_seconds} isAudio={video.media_kind === "audio" || !video.source_available} hasTranslation={!!video.translated_text} range={clipRange} currentTime={() => mediaRef.current ? mediaRef.current.currentTime : null} />}
 
