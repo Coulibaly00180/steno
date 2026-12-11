@@ -3006,12 +3006,7 @@ def _redis_json(key: str) -> dict | None:
 def _whisper_cached(name: str) -> bool:
     """Whether the worker already downloaded this Whisper model (shared cache volume, read-only here)."""
     hub = Path.home() / ".cache" / "huggingface" / "hub"
-    try:
-        from faster_whisper.utils import _MODELS
-
-        repository = _MODELS.get(name, "")
-    except Exception:
-        repository = ""
+    repository = ai_models.WHISPER_REPOSITORIES.get(name, "")
     if repository:
         return (hub / f"models--{repository.replace('/', '--')}").is_dir()
     return any(hub.glob(f"models--*faster-whisper-{name}"))

@@ -55,7 +55,9 @@ services:
   # application image, because the diarization models are baked into it; the
   # code is mounted. Whisper and the AMI meeting are downloaded once to .bench-cache.
   bench:
-    build: ./backend
+    build:
+      context: ./backend
+      target: worker
     environment:
       DATA_DIR: /tmp/bench-data
       HF_HOME: /cache/huggingface

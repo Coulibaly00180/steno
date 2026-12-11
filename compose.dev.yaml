@@ -23,6 +23,9 @@ services:
       - ./backend:/app
 
   web:
+    build:
+      context: ./frontend
+      target: dev
     command: npm run dev
     environment:
       WATCHPACK_POLLING: "true"

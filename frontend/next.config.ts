@@ -1,6 +1,8 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The served image runs .next/standalone/server.js alone (frontend/Dockerfile).
+  output: "standalone",
   allowedDevOrigins: ["localhost", "127.0.0.1"],
   experimental: {
     // The same-origin rewrite handles video uploads in development. Next's

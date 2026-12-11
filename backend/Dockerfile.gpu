@@ -1,4 +1,6 @@
-FROM python:3.12-slim
+# Worker and live service on an NVIDIA card. The stage is named "worker": compose.gpu.yaml
+# changes the Dockerfile and keeps the target compose.yaml sets.
+FROM python:3.12-slim AS worker
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -17,10 +19,10 @@ RUN python /tmp/fetch_diarization_models.py /opt/models/diarization
 COPY models/nemotron/ /opt/models/diarization/nemotron/
 
 WORKDIR /app
-COPY requirements.txt .
+COPY requirements.txt requirements-worker.txt ./
 # Recent nvidia-* wheels are namespace packages (module __file__ is None):
 # register every nvidia/*/lib directory with the dynamic linker instead.
-RUN pip install -r requirements.txt \
+RUN pip install -r requirements-worker.txt \
     "nvidia-cublas-cu12>=12,<13" \
     "nvidia-cudnn-cu12>=9,<10" \
  && find /usr/local/lib/python3.12/site-packages/nvidia -maxdepth 2 -type d -name lib > /etc/ld.so.conf.d/nvidia-python.conf \
