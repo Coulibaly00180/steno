@@ -53,7 +53,9 @@ services:
   # Brings the schema to the latest Alembic revision, then exits. The API and
   # the worker only start once it has succeeded.
   migrate:
-    build: ./backend
+    build:
+      context: ./backend
+      target: app
     command: python -m app.migrate
     env_file: .env
     restart: "no"
@@ -62,7 +64,9 @@ services:
         condition: service_healthy
 
   api:
-    build: ./backend
+    build:
+      context: ./backend
+      target: app
     env_file: .env
     environment:
       # The queue estimates count the workers working in parallel.
@@ -90,7 +94,9 @@ services:
       start_period: 10s
 
   worker:
-    build: ./backend
+    build:
+      context: ./backend
+      target: worker
     command: python -m app.worker_entry
     # Videos processed in parallel (WORKER_REPLICAS, 1 by default): see the
     # measurement in compose.gpu.yaml and docs/specs/performance-workers.md.
@@ -115,7 +121,9 @@ services:
 
   # Watched folder data/inbox (n°9) and scheduled database backups (n°13).
   scheduler:
-    build: ./backend
+    build:
+      context: ./backend
+      target: app
     command: python -m app.scheduler
     env_file: .env
     volumes:
@@ -131,7 +139,9 @@ services:
   # Live transcript of the recordings made in the browser (n°11): a preview,
   # the full transcription runs in the worker once the recording stops.
   live:
-    build: ./backend
+    build:
+      context: ./backend
+      target: worker
     command: python -m app.live
     env_file: .env
     volumes:
@@ -150,7 +160,9 @@ services:
   #   docker compose --profile tools run --rm restore steno-AAAAMMJJ-HHMMSS-auto.dump
   #   docker compose up -d
   restore:
-    build: ./backend
+    build:
+      context: ./backend
+      target: app
     profiles: ["tools"]
     entrypoint: ["python", "-m", "app.backups", "restore"]
     env_file: .env

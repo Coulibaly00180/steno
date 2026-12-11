@@ -407,7 +407,7 @@ Les médias longs (6 h) restent le cas nominal. Une seconde de coût fixe n'y co
 |---|---|
 | 0 — Whisper sans appel réseau | **livrée** le 2026-12-11 (`docs/specs/whisper-local.md`) : clip court traité en 13 à 14 s au lieu de 32 à 49 s ; page Modèles et assistant affichent le bon processeur |
 | 1 — Le coût fixe de chaque traitement | livrée (2026-12-11) : préchargement d'Ollama pendant la transcription d'un média court, `docs/specs/cout-fixe.md` |
-| 2 — Images Docker plus légères | à faire |
+| 2 — Images Docker plus légères | en cours (2026-12-11) : `web` ÷ 4,4, images légères − 0,84 Go sur une copie neuve ; reste ffmpeg, `docs/specs/images-legeres.md` |
 | 3 — Tests plus rapides | à faire |
 | 4 — Découper `main.py` | à faire |
 

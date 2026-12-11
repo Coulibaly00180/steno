@@ -27,6 +27,17 @@ WHISPER_CHOICES = [
     {"name": "distil-large-v3", "size": "1,5 Go", "note": "Rapide, anglais surtout."},
 ]
 WHISPER_NAMES = {choice["name"] for choice in WHISPER_CHOICES}
+# Where faster-whisper downloads each choice from (its utils._MODELS, checked by the tests): the API
+# tells which are cached without faster-whisper, which only the worker's image has.
+WHISPER_REPOSITORIES = {
+    "tiny": "Systran/faster-whisper-tiny",
+    "base": "Systran/faster-whisper-base",
+    "small": "Systran/faster-whisper-small",
+    "medium": "Systran/faster-whisper-medium",
+    "large-v3": "Systran/faster-whisper-large-v3",
+    "large-v3-turbo": "mobiuslabsgmbh/faster-whisper-large-v3-turbo",
+    "distil-large-v3": "Systran/faster-distil-whisper-large-v3",
+}
 # Ollama models known to work with Sténo, with the GPU memory they need at 32k context (indicative).
 LLM_SUGGESTIONS = [
     {"name": "qwen3:4b", "vram": "~5 Go", "note": "Léger : petites cartes ou CPU."},
