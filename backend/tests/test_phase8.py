@@ -180,6 +180,22 @@ def test_link_errors_are_shown(client, env, web):
 
 # --- n°10: recordings ----------------------------------------------------------------------
 
+def decoded(service, env, recording_id: str, seconds: float):
+    """Open the live session and let ffmpeg catch up with the uploaded audio before the first pass.
+
+    The first pass starts on whatever was decoded by then; on a busy machine that was 6 of 8 seconds, and the
+    rest never reached MIN_NEW_SECONDS: the test waited 10 s and failed (feuille de route n° 5, phase 3).
+    """
+    with env() as db:
+        recording = db.get(Recording, recording_id)
+    session = service.sessions[recording_id] = service._open(recording)
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline and session.transcriber.end < seconds - 0.3:
+        session.pump()
+        time.sleep(0.05)
+    return session
+
+
 def start(client, **extra) -> dict:
     return client.post("/recordings", json={"title": "Réunion d'équipe", "mime_type": "audio/webm;codecs=opus", **extra}).json()
 
@@ -334,6 +350,7 @@ def test_the_live_service_follows_a_recording(client, env, tmp_path):
     service = live.LiveService(model_factory=lambda: model)
     for index, chunk in enumerate(chunks_of(data)):
         client.put(f"/recordings/{recording['id']}/chunks/{index}", content=chunk)
+    decoded(service, env, recording["id"], 8.0)
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline and not service.tick():
         time.sleep(0.2)
@@ -379,6 +396,7 @@ def test_a_two_sided_live_transcript_labels_its_lines(client, env, tmp_path):
     service = live.LiveService(model_factory=lambda: model)
     for index, chunk in enumerate(chunks_of(data)):
         client.put(f"/recordings/{recording['id']}/chunks/{index}", content=chunk)
+    decoded(service, env, recording["id"], 8.0)
     deadline = time.monotonic() + 10
     while time.monotonic() < deadline and not service.tick():
         time.sleep(0.2)

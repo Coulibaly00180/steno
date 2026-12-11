@@ -11,11 +11,11 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from app import main, sides, worker
-from app.db import Base
 from app.diarization import Turn
 from app.llm import ChunkSummary
 from app.models import ProcessingJob, Recording, Speaker, TranscriptSegment, Video
 from tests.api_patch import patch_api
+from tests.sqlite_schema import create_schema
 
 RATE = 16000
 
@@ -165,7 +165,7 @@ def test_side_labels():
 @pytest.fixture
 def environment(monkeypatch, tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'sides.db'}")
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     monkeypatch.setattr(worker, "SessionLocal", session)
     patch_api(monkeypatch, "SessionLocal", session)

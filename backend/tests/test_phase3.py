@@ -7,12 +7,12 @@ from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
 
 from app import main, queue_info, worker
-from app.db import Base
 from app.llm import ChunkSummary
 from app.models import JobDuration, ProcessingJob, Summary, SummaryTemplate, Tag, Video, VideoChatMessage
 from app.queue_info import DurationModel, fit_duration_model, queue_snapshot
 from tests.api_patch import patch_api
 from app.routes import library as library_routes
+from tests.sqlite_schema import create_schema
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 
@@ -25,7 +25,7 @@ def db_session(monkeypatch, tmp_path):
     def enable_foreign_keys(dbapi_connection, _):
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
 
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     patch_api(monkeypatch, "SessionLocal", session)
     monkeypatch.setattr(worker, "SessionLocal", session)

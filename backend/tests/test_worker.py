@@ -9,14 +9,14 @@ from sqlalchemy.orm import sessionmaker
 
 from app import worker
 from app.llm import ChunkSummary
-from app.db import Base
 from app.models import ProcessingJob, Summary, SummaryTemplate, TranscriptSegment, Video
+from tests.sqlite_schema import create_schema
 
 
 @pytest.fixture
 def worker_environment(monkeypatch, tmp_path):
     engine = create_engine(f"sqlite:///{tmp_path / 'worker.db'}")
-    Base.metadata.create_all(engine)
+    create_schema(engine)
     session = sessionmaker(bind=engine, expire_on_commit=False)
     source_dir = tmp_path / "uploads"
     source_dir.mkdir()
