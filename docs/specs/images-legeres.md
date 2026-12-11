@@ -71,7 +71,7 @@ Le critère « images légères réduites d'au moins 1 Go » n'est tenu que sur 
 
 Le paquet `ffmpeg` de Debian pèse environ 490 Mo avec ses dépendances, dont un environnement graphique inutile ici : `libllvm19` (124 Mo), `mesa-libgallium` (41 Mo), `libz3` (27 Mo), `libflite` (27 Mo), perl. Debian ne propose pas de variante sans affichage. Les retirer après coup casserait le chargement de `libavfilter`.
 
-Une construction statique de ffmpeg (environ 80 à 130 Mo) tiendrait le critère, mais elle ajoute une source externe à l'image. Ce choix n'est pas fait ici.
+Une construction statique de ffmpeg (environ 80 à 130 Mo) tiendrait le critère, mais elle ajoute une source externe à l'image, qui décode chaque fichier importé. Piste écartée le 2026-12-11 : 160 Mo ne justifient pas ce risque. À reprendre si Debian propose un ffmpeg sans affichage.
 
 ## Tests
 
