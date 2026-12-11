@@ -38,7 +38,7 @@ from .storage import StorageError, can_compact, compact_to_audio, delete_media
 from .gpu_slot import transcription_slot
 from .transcription import StallWatchdog, transcribe_windows
 from .utils import ffprobe_duration, split_text, timestamp
-from . import actions, ai_models, clips, entities, quiz, relations, sides, stage_times, tag_suggestions, url_import
+from . import actions, ai_models, clips, entities, quiz, relations, sides, stage_times, tag_suggestions, url_import, warmup
 
 _whisper_model = None
 
@@ -1189,6 +1189,9 @@ def run_pipeline(job_id: str) -> None:
 
             set_job(job_id, stage="TRANSCRIBING", progress=15)
             last_progress = 15
+            if warmup.should_warm_up(video_duration):
+                # Short media: Ollama loads its models while Whisper works (app.warmup).
+                warmup.start_warm_up()
 
             def report(seconds: float) -> None:
                 nonlocal last_progress
