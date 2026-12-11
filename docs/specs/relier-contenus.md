@@ -105,7 +105,7 @@ Par grappe, avec le réglage retenu : PC 93 %, histoire romaine 93 %, rugby 93 %
 ## Reste de la phase 2
 
 - ~~`/library/graph` et la vue en graphe~~ : livrés par le lot B (`docs/specs/graphe-bibliotheque.md`) ;
-- notes de la vidéo et « Ajouter à la note » ;
+- ~~notes de la vidéo et « Ajouter à la note »~~ : livrés par le lot D (`docs/specs/notes-video.md`) ;
 - ~~fiche d'entité en page complète (passages, chat limité à ses vidéos)~~ et ~~« Chercher plus de connexions »~~ : livrés par le lot C (`docs/specs/fiche-entite.md`) ;
 - étiquettes suggérées ;
 - en option, enrichissement par une copie hors ligne de Wikipédia (Kiwix).

@@ -30,11 +30,11 @@ from tests.test_upload import FailingQueue, SuccessfulQueue
 
 NOW = datetime(2026, 9, 23, 12, 0, tzinfo=timezone.utc)
 from app.routes import access as access_routes, actions as actions_routes, clips as clips_routes  # noqa: E402
-from app.routes import graph as graph_routes, quality as quality_routes, series as series_routes  # noqa: E402
+from app.routes import graph as graph_routes, quality as quality_routes, series as series_routes, video_notes as video_notes_routes  # noqa: E402
 
 # Every module that opens its own database session: the tests give them all the test database.
 MODULES = (main, worker, storage, backups, watch_folder, portable,
-           access_routes, actions_routes, clips_routes, graph_routes, quality_routes, series_routes)
+           access_routes, actions_routes, clips_routes, graph_routes, quality_routes, series_routes, video_notes_routes)
 
 
 def make_session(path: Path):

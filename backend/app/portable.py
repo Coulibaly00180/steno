@@ -47,6 +47,7 @@ from .models import (
     TranscriptSegment,
     Video,
     VideoChatMessage,
+    VideoNote,
 )
 from .schema import head_revision
 from .storage import AUDIO_SUFFIXES, VIDEO_SUFFIXES
@@ -106,7 +107,7 @@ def _file_member(name: str, path: Path) -> Iterator[bytes]:
 
 
 def video_document(video: Video, template_names: dict[str, str], *, series_name: str | None = None,
-                   actions: list[ActionItem] = ()) -> dict:
+                   actions: list[ActionItem] = (), note: VideoNote | None = None) -> dict:
     positions = {speaker.id: speaker.position for speaker in video.speakers}
     source = Path(video.path)
     return {
@@ -157,6 +158,8 @@ def video_document(video: Video, template_names: dict[str, str], *, series_name:
             {"id": m.id, "role": m.role, "content": m.content, "interrupted": m.interrupted, "created_at": _iso(m.created_at)}
             for m in video.chat_messages
         ],
+        # The reader's notes (feuille de route n° 4, phase 2): absent from older archives.
+        "note": {"content": note.content, "updated_at": _iso(note.updated_at)} if note else None,
     }
 
 
@@ -188,7 +191,8 @@ def export_stream(include_media: bool) -> Iterator[bytes]:
                 continue
             series_name = db.scalar(select(MeetingSeries.name).where(MeetingSeries.id == video.series_id)) if video.series_id else None
             items = list(db.scalars(select(ActionItem).where(ActionItem.video_id == video.id).order_by(ActionItem.position)))
-            document = video_document(video, template_names, series_name=series_name, actions=items)
+            document = video_document(video, template_names, series_name=series_name, actions=items,
+                                      note=db.get(VideoNote, video.id))
             source = Path(video.path)
         yield _json_member(f"videos/{video_id}/video.json", document)
         if include_media and source.is_file():
@@ -366,6 +370,10 @@ def _insert_video(db, document: dict, path: Path, template_ids: dict[str, str]) 
         )
         for m in document.get("chat") or []
     ])
+    note = document.get("note") or {}
+    if str(note.get("content") or "").strip():
+        db.add(VideoNote(video_id=video.id, content=str(note["content"]),
+                         updated_at=_date(note.get("updated_at")) or datetime.now(timezone.utc)))
 
 
 def _insert_conversations(db, conversations: list[dict], known_videos: set[str]) -> int:
