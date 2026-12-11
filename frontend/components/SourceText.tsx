@@ -1,10 +1,8 @@
 import Link from "next/link";
 import { Fragment } from "react";
 import { formatDuration } from "../lib/api";
-import type { Source } from "../lib/chat";
+import { CITATION, type Source } from "../lib/citations";
 import { InlineBold } from "./TimestampText";
-
-const CITATION = /\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\]/g;
 
 export const sourceHref = (source: Source) => `/videos/${source.video_id}?t=${Math.floor(source.start_seconds)}`;
 

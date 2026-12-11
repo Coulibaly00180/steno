@@ -1,7 +1,9 @@
 import { API, api, responseError } from "./api";
 
 export type ChatMessage = { id: string; video_id: string; role: "user" | "assistant"; content: string; interrupted?: boolean; feedback?: number | null; created_at: string };
-export type Source = { n: number; video_id: string; title: string; start_seconds: number; end_seconds: number };
+import type { Source } from "./citations";
+
+export type { Source };
 export type SourcesEvent = { conversation_id: string; sources: Source[]; searched: number; skipped: number };
 export type Conversation = { id: string; title: string; scope: string | null; video_count: number; created_at: string; updated_at: string; flagged?: boolean };
 export type ConversationMessage = { id: string; role: "user" | "assistant"; content: string; sources: Source[]; interrupted: boolean; feedback?: number | null; created_at: string };
@@ -51,9 +53,18 @@ async function postEvents(path: string, body: unknown, onEvent: (event: string, 
  * Ask a question on one video and receive the answer as it is written (n°16).
  * Events: `delta` pieces, then `done` with both saved messages.
  */
-export async function streamChat(videoId: string, question: string, onDelta: (text: string) => void, signal?: AbortSignal): Promise<ChatMessage[]> {
+export function streamChat(videoId: string, question: string, onDelta: (text: string) => void, signal?: AbortSignal): Promise<ChatMessage[]> {
+  return videoAnswer(`/videos/${videoId}/chat/stream`, { question }, onDelta, signal);
+}
+
+/** A new answer to the latest question (feuille de route n° 4, phase 5, lot C); it replaces the previous one once written. */
+export function streamRegenerate(videoId: string, messageId: string, onDelta: (text: string) => void, signal?: AbortSignal): Promise<ChatMessage[]> {
+  return videoAnswer(`/videos/${videoId}/chat/messages/${messageId}/regenerate`, {}, onDelta, signal);
+}
+
+async function videoAnswer(path: string, body: unknown, onDelta: (text: string) => void, signal?: AbortSignal): Promise<ChatMessage[]> {
   let saved: ChatMessage[] = [];
-  await postEvents(`/videos/${videoId}/chat/stream`, { question }, (event, data) => {
+  await postEvents(path, body, (event, data) => {
     if (event === "delta") onDelta(data.text);
     else if (event === "done") { saved = data.messages; return true; }
   }, signal);
@@ -61,12 +72,25 @@ export async function streamChat(videoId: string, question: string, onDelta: (te
 }
 
 /** A question on several videos (n°19): numbered sources first, then the answer. The conversation is kept by the server. */
-export async function streamLibraryChat(
+export function streamLibraryChat(
   body: { question: string; video_ids?: string[]; conversation_id?: string | null; scope?: string | null },
   onSources: (event: SourcesEvent) => void, onDelta: (text: string) => void, signal?: AbortSignal,
 ): Promise<{ answer: string; messageId: string | null }> {
+  return libraryAnswer("/library/chat/stream", body, onSources, onDelta, signal);
+}
+
+/** A new answer to a conversation's latest question, its passages searched again (feuille de route n° 4, phase 5, lot C). */
+export function streamLibraryRegenerate(
+  messageId: string, onSources: (event: SourcesEvent) => void, onDelta: (text: string) => void, signal?: AbortSignal,
+): Promise<{ answer: string; messageId: string | null }> {
+  return libraryAnswer(`/library/messages/${messageId}/regenerate`, {}, onSources, onDelta, signal);
+}
+
+async function libraryAnswer(
+  path: string, body: unknown, onSources: (event: SourcesEvent) => void, onDelta: (text: string) => void, signal?: AbortSignal,
+): Promise<{ answer: string; messageId: string | null }> {
   let answer = "", messageId: string | null = null;
-  await postEvents("/library/chat/stream", body, (event, data) => {
+  await postEvents(path, body, (event, data) => {
     if (event === "sources") onSources(data);
     else if (event === "delta") onDelta(data.text);
     else if (event === "done") { answer = data.answer; messageId = data.message_id ?? null; return true; }

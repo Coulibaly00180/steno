@@ -3,10 +3,7 @@
 import { Fragment } from "react";
 import EntityText from "./EntityText";
 import type { EntityMatcher } from "../lib/entityLinks";
-
-// "[01:02:03]", "[02:03]" or a bare "01:02:03". A bare "14:30" is left alone:
-// in a meeting summary it is usually a time of day, not a position in the video.
-const TIMESTAMP = /\[(\d{1,2}(?::\d{2}){1,2})\]|(?<![\d:])(\d{1,2}:\d{2}:\d{2})(?![\d:])/g;
+import { TIMESTAMP, clockToSeconds } from "../lib/citations";
 
 const BOLD = /\*\*([^*\n]+?)\*\*/g;
 // "**[02:12:13]**": the timestamp becomes a button, the markers would stay orphaned.
@@ -23,12 +20,6 @@ export function InlineBold({ text, entities }: { text: string; entities?: Entity
   }
   parts.push(<EntityText key={`t${cursor}`} text={text.slice(cursor)} matcher={entities} />);
   return <>{parts}</>;
-}
-
-export function clockToSeconds(clock: string): number | null {
-  const parts = clock.split(":").map(Number);
-  if (parts.some(part => !Number.isInteger(part)) || parts.slice(1).some(part => part >= 60)) return null;
-  return parts.reduce((total, part) => total * 60 + part, 0);
 }
 
 /** Text in which video positions become buttons that seek the player (n°2). */

@@ -246,6 +246,8 @@ def test_a_series_lists_its_meetings_open_actions_and_decisions(client, env):
     listed = client.get("/series").json()
     assert listed == [{"id": created["id"], "name": "Comité", "meetings": 2, "last_meeting_at": listed[0]["last_meeting_at"],
                        "open_actions": 2}]
+    # The library lists a series' meetings: the « @ » scope of a library question uses it.
+    assert sorted(video["id"] for video in client.get("/videos", params={"series_id": created["id"]}).json()) == ["a", "b"]
     actions_page = client.get("/actions", params={"series_id": created["id"], "status": "open", "kind": "action"}).json()
     assert sorted(item["text"] for item in actions_page["items"]) == ["Envoyer le devis", "Préparer le salon"]
     position = client.get("/videos/b/series").json()

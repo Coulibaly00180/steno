@@ -4,10 +4,13 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { API, api, formatDuration } from "../../lib/api";
 import { sourceLanguages } from "../../lib/analysis";
-import { ChatError, streamLibraryChat, type Conversation, type ConversationDetail, type Source } from "../../lib/chat";
+import { ChatError, streamLibraryChat, streamLibraryRegenerate, type Conversation, type ConversationDetail, type Source } from "../../lib/chat";
 import AnswerFeedback from "../../components/AnswerFeedback";
 import { Icon } from "../../components/Icons";
 import SourceText, { sourceHref } from "../../components/SourceText";
+import { CitedLibraryPassages } from "../../components/CitedPassages";
+import MentionTextarea from "../../components/MentionTextarea";
+import { SCOPE_MAX_VIDEOS, scopeDescription, scopeVideoIds, type ScopeItem } from "../../lib/mentions";
 import type { VideoSummary } from "../../components/VideoTable";
 
 type Turn = { question: string; answer: string; sources: Source[]; searched: number; skipped: number; done: boolean; interrupted: boolean; messageId?: string | null; feedback?: number | null };
@@ -48,6 +51,8 @@ export default function AskPage() {
   const [historyQuery, setHistoryQuery] = useState("");
   const [flaggedOnly, setFlaggedOnly] = useState(false);
   const [renaming, setRenaming] = useState<string | null>(null);
+  // « @ » picks (feuille de route n° 4, phase 5, lot C): they replace the library's filters for a new conversation.
+  const [scopeItems, setScopeItems] = useState<ScopeItem[]>([]);
   const abort = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
 
@@ -120,7 +125,7 @@ export default function AskPage() {
 
   function startNew() {
     abort.current?.abort();
-    setTurns([]); setConversationId(null); setOpened(null); setError(""); setAsking(false);
+    setTurns([]); setConversationId(null); setOpened(null); setError(""); setAsking(false); setScopeItems([]);
     window.history.replaceState(null, "", "/ask");
   }
 
@@ -136,7 +141,7 @@ export default function AskPage() {
   async function ask(event: FormEvent) {
     event.preventDefault();
     const value = question.trim();
-    const canAsk = conversationId ? true : !!videos?.length;
+    const canAsk = conversationId ? true : scopeItems.length ? picked.ids.length > 0 : !!videos?.length;
     if (!value || asking || !canAsk) return;
     const index = turns.length;
     const startedNew = conversationId === null;
@@ -148,7 +153,9 @@ export default function AskPage() {
       const result = await streamLibraryChat(
         conversationId
           ? { question: value, conversation_id: conversationId }
-          : { question: value, video_ids: videos!.map(video => video.id), scope: params ? scopeLabel(params, entityName) : null },
+          : scopeItems.length
+            ? { question: value, video_ids: picked.ids, scope: scopeDescription(scopeItems) }
+            : { question: value, video_ids: videos!.map(video => video.id), scope: params ? scopeLabel(params, entityName) : null },
         event => {
           update(index, { sources: event.sources, searched: event.searched, skipped: event.skipped });
           setConversationId(event.conversation_id);
@@ -176,8 +183,43 @@ export default function AskPage() {
     } finally { setAsking(false); }
   }
 
-  const count = opened ? opened.video_count : videos?.length ?? 0;
-  const scope = opened ? (opened.scope || "toute la bibliothèque") : params ? scopeLabel(params, entityName) : "";
+  /** A new answer to the latest question (feuille de route n° 4, phase 5, lot C); the previous one stays if the model fails. */
+  async function regenerate(index: number) {
+    const previous = turns[index];
+    if (asking || !previous?.messageId) return;
+    update(index, { answer: "", sources: [], searched: 0, skipped: 0, done: false, interrupted: false, messageId: null, feedback: null });
+    setAsking(true); setError("");
+    const controller = new AbortController(); abort.current = controller;
+    let answer = "";
+    try {
+      const result = await streamLibraryRegenerate(
+        previous.messageId,
+        event => update(index, { sources: event.sources, searched: event.searched, skipped: event.skipped }),
+        text => { answer += text; update(index, { answer }); },
+        controller.signal,
+      );
+      update(index, { done: true, messageId: result.messageId });
+      await loadConversations();
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      if (reason instanceof ChatError && reason.saved) {
+        update(index, { done: true, interrupted: true });
+        setError("La réponse a été interrompue ; ce qui a été écrit est conservé.");
+        await loadConversations();
+      } else {
+        update(index, previous);
+        setError(reason instanceof Error ? reason.message : String(reason));
+      }
+    } finally { setAsking(false); }
+  }
+
+  function addScope(item: ScopeItem) {
+    setScopeItems(current => current.some(other => other.kind === item.kind && other.key === item.key) ? current : [...current, item]);
+  }
+
+  const picked = scopeVideoIds(scopeItems);
+  const count = opened ? opened.video_count : scopeItems.length ? picked.ids.length : videos?.length ?? 0;
+  const scope = opened ? (opened.scope || "toute la bibliothèque") : scopeItems.length ? scopeDescription(scopeItems) : params ? scopeLabel(params, entityName) : "";
   const canAsk = conversationId ? true : count > 0;
 
   return <div className="page wide">
@@ -186,6 +228,10 @@ export default function AskPage() {
       <div>
         <div className="ask-scope card">
           <div><strong>{videos === null && !opened ? "Chargement…" : `${count} vidéo${count > 1 ? "s" : ""}${opened ? "" : ` analysée${count > 1 ? "s" : ""}`}`}</strong> <span className="muted">· {scope}</span></div>
+          {!opened && !conversationId && !!scopeItems.length && <div className="scope-chips" role="group" aria-label="Portée choisie avec @">
+            {scopeItems.map(item => <span className="tag-chip" key={`${item.kind}-${item.key}`}>{item.label}<button type="button" aria-label={`Retirer ${item.label} de la portée`} onClick={() => setScopeItems(current => current.filter(other => other !== item))}><Icon name="close" size={10}/></button></span>)}
+            {picked.truncated && <span className="field-hint">Seules les {SCOPE_MAX_VIDEOS} premières vidéos seront consultées.</span>}
+          </div>}
           <Link className="text-link" href="/library">Choisir d’autres vidéos dans la bibliothèque</Link>
           {conversationId && <div className="conversation-tools">
             {renaming === conversationId
@@ -194,7 +240,7 @@ export default function AskPage() {
             <a className="btn small" href={`${API}/library/conversations/${conversationId}/export`}><Icon name="download" size={12}/>Exporter (.md)</a>
           </div>}
         </div>
-        {videos !== null && !count && !opened && <div className="status-banner" role="status"><p>Aucune vidéo analysée dans ce périmètre.</p></div>}
+        {(videos !== null || scopeItems.length > 0) && !count && !opened && <div className="status-banner" role="status"><p>Aucune vidéo analysée dans ce périmètre.</p></div>}
 
         <section className="ask-thread" aria-live="polite">
           {turns.map((turn, index) => <article className="ask-turn" key={index}>
@@ -203,8 +249,10 @@ export default function AskPage() {
               <b>Assistant</b>
               <div>{turn.answer ? <SourceText text={turn.answer} sources={turn.sources} /> : <span className="muted typing">{turn.done ? "Pas de réponse." : turn.sources.length ? "Rédaction…" : "Recherche des passages…"}</span>}</div>
               {turn.interrupted && <p className="interrupted-note">Réponse interrompue : le début est conservé. Reposez la question pour l&apos;obtenir en entier.</p>}
+              {turn.done && <CitedLibraryPassages text={turn.answer} sources={turn.sources} />}
               {turn.done && turn.messageId && <AnswerFeedback key={turn.messageId} path={`/library/messages/${turn.messageId}/feedback`} initial={turn.feedback} />}
-              {!!turn.sources.length && <details className="ask-sources" open={turn.done && index === turns.length - 1}>
+              {turn.done && turn.messageId && index === turns.length - 1 && !asking && <button type="button" className="text-link link-button answer-action" onClick={() => void regenerate(index)} title="Écrire une autre réponse à la même question, à partir des passages cherchés à nouveau ; elle remplace celle-ci">Régénérer</button>}
+              {!!turn.sources.length && <details className="ask-sources">
                 <summary>{turn.sources.length} passage{turn.sources.length > 1 ? "s" : ""} consulté{turn.sources.length > 1 ? "s" : ""} dans {new Set(turn.sources.map(source => source.video_id)).size} vidéo{new Set(turn.sources.map(source => source.video_id)).size > 1 ? "s" : ""}</summary>
                 <ol>{turn.sources.map(source => <li key={source.n}><Link href={sourceHref(source)}><span className="citation">{source.n}</span> {source.title} <span className="mono muted">{formatDuration(source.start_seconds)}</span></Link></li>)}</ol>
                 {turn.skipped > 0 && <p className="field-hint">{turn.skipped} vidéo{turn.skipped > 1 ? "s" : ""} pas encore indexée{turn.skipped > 1 ? "s" : ""} (indexation en cours en arrière-plan) : non consultée{turn.skipped > 1 ? "s" : ""}.</p>}
@@ -217,7 +265,9 @@ export default function AskPage() {
         {error && <div className="error" role="alert">{error}</div>}
         <form className="chat-form card" onSubmit={ask}>
           <label htmlFor="library-question">Votre question</label>
-          <textarea id="library-question" value={question} onChange={event => setQuestion(event.target.value)} maxLength={4000} placeholder="Ex. : Quelles décisions ont été prises sur le budget, et dans quelles réunions ?" disabled={asking || !canAsk} />
+          <MentionTextarea id="library-question" value={question} onValueChange={setQuestion} maxLength={4000} placeholder="Ex. : Quelles décisions ont été prises sur le budget, et dans quelles réunions ?" disabled={asking || (!canAsk && !!conversationId)}
+            onPick={conversationId ? undefined : addScope} onFailure={setError} aria-describedby={conversationId ? undefined : "library-question-hint"} />
+          {!conversationId && <p className="field-hint" id="library-question-hint">Tapez @ pour limiter la question à des vidéos, un tag, une série ou une personne.</p>}
           <button className="btn primary" disabled={asking || !question.trim() || !canAsk}>{asking ? "Réponse en cours…" : "Poser la question"}</button>
         </form>
       </div>

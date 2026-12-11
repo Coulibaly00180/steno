@@ -76,7 +76,7 @@ services:
       - frontend_test_next:/app/.next
       # The browser extension (feuille de route n° 4, phase 1): plain JavaScript, tested with node --test.
       - ./extension:/extension:ro
-    command: sh -c "node --test /extension/tests/lib.test.js && node --experimental-strip-types --test tests/hosts.test.mjs tests/paragraphs.test.mjs tests/outline.test.mjs && npm ci --no-audit --no-fund && npx tsc --noEmit && npm run build"
+    command: sh -c "node --test /extension/tests/lib.test.js && node --experimental-strip-types --test tests/hosts.test.mjs tests/paragraphs.test.mjs tests/outline.test.mjs tests/citations.test.mjs tests/mentions.test.mjs && npm ci --no-audit --no-fund && npx tsc --noEmit && npm run build"
 
 volumes:
   frontend_test_node_modules:
