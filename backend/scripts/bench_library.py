@@ -17,7 +17,7 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import insert, text
+from sqlalchemy import insert, select, text
 from sqlalchemy.engine import make_url
 
 from app.config import settings
@@ -36,7 +36,7 @@ def main(count: int) -> None:
     from app import main as api
     from app.db import engine
     from app.migrate import main as migrate
-    from app.models import ActionItem, Entity, EntityMention, ProcessingJob, Tag, Video, video_tags
+    from app.models import ActionItem, Entity, EntityMention, ProcessingJob, Tag, Video, VideoIndex, VideoLink, video_tags
 
     with engine.begin() as connection:
         connection.execute(text("DROP SCHEMA public CASCADE; CREATE SCHEMA public"))
@@ -75,6 +75,29 @@ def main(count: int) -> None:
             connection.execute(insert(video_tags), links)
             connection.execute(insert(ActionItem), actions)
             connection.execute(insert(EntityMention), mentions)
+    # Related videos (feuille de route n° 4, phase 2): what relations.refresh stores, 20 links a video,
+    # both ways, and a 1024-dimension topic centroid (bge-m3) for each video.
+    with engine.begin() as connection:
+        all_ids = list(connection.scalars(select(Video.id)))
+        pairs: dict[tuple[str, str], dict] = {}
+        for video_id in all_ids:
+            for other in random.sample(all_ids, min(21, len(all_ids))):
+                if other == video_id:
+                    continue
+                link = {"score": round(random.uniform(0.08, 0.6), 4), "entity_score": random.random(),
+                        "topic_score": random.random(), "same_series": random.random() < 0.05,
+                        "shared": json.dumps(random.sample(entity_ids, 2)), "computed_at": now}
+                pairs.setdefault((video_id, other), link)
+                pairs.setdefault((other, video_id), link)
+        rows = [{"video_id": a, "other_id": b, **link} for (a, b), link in pairs.items()]
+        for start in range(0, len(rows), 5000):
+            connection.execute(insert(VideoLink), rows[start:start + 5000])
+        for start in range(0, len(all_ids), 200):
+            connection.execute(insert(VideoIndex), [
+                {"video_id": video_id, "status": "READY", "model": "bge-m3", "transcript_hash": "h", "passages": 1,
+                 "centroid": [random.gauss(0, 1) for _ in range(1024)]}
+                for video_id in all_ids[start:start + 200]
+            ])
     with engine.begin() as connection:
         connection.execute(text("ANALYZE"))
     print(f"{count} vidéos créées en {time.monotonic() - started:.0f} s", flush=True)
@@ -91,6 +114,9 @@ def main(count: int) -> None:
         ("Actions à faire", "/actions?status=open&kind=action"),
         ("Personnes et dates", "/entities"),
         ("Tags", "/tags"),
+        ("Graphe (1 000 vidéos au plus)", "/library/graph"),
+        ("Graphe autour d'une vidéo, 2 pas", f"/library/graph?center={all_ids[0]}&depth=2"),
+        ("Vidéos liées d'une vidéo", f"/videos/{all_ids[0]}/related"),
     ]
     print(f"{'Appel':<34} {'médiane':>9} {'max':>8} {'éléments':>9} {'taille':>9}")
     for label, path in calls:
@@ -102,8 +128,23 @@ def main(count: int) -> None:
             assert response.status_code == 200, (path, response.text[:200])
             size = len(response.content)
             body = response.json()
-            items = len(body["items"]) if isinstance(body, dict) and "items" in body else len(body) if isinstance(body, list) else 0
+            items = (len(body["items"]) if isinstance(body, dict) and "items" in body
+                     else len(body["nodes"]) if isinstance(body, dict) and "nodes" in body
+                     else len(body["videos"]) if isinstance(body, dict) and "videos" in body
+                     else len(body) if isinstance(body, list) else 0)
         print(f"{label:<34} {statistics.median(timings) * 1000:>7.0f} ms {max(timings) * 1000:>6.0f} ms {items:>9} {size / 1024:>7.0f} Ko", flush=True)
+    # Recomputing one video's links (end of indexing, RELATE jobs): reads the whole library, no model call.
+    from app import relations
+    from app.db import SessionLocal
+
+    timings = []
+    for video_id in all_ids[:5]:
+        begin = time.perf_counter()
+        with SessionLocal() as db:
+            relations.refresh(db, video_id)
+            db.rollback()
+        timings.append(time.perf_counter() - begin)
+    print(f"{'Vidéos liées recalculées (1 vidéo)':<34} {statistics.median(timings) * 1000:>7.0f} ms {max(timings) * 1000:>6.0f} ms", flush=True)
     print(json.dumps({"total_videos": count}))
 
 

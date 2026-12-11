@@ -99,12 +99,12 @@ Par grappe, avec le réglage retenu : PC 93 %, histoire romaine 93 %, rugby 93 %
 | Critère | État |
 |---|---|
 | « Vidéos liées » : au moins 4 des 5 premières jugées pertinentes, sur une bibliothèque de test d'au moins 30 vidéos | **Tenu** le 2026-12-10 sur la bibliothèque d'évaluation : 90 % des 5 premières pertinentes (4,5 sur 5 en moyenne), 28 vidéos sur 30 à 4/5 ou mieux. Jugement par grappe, voir « Mesure ». |
-| Graphe de 1 000 vidéos en moins de 2 s | Lot suivant (vue en graphe). |
+| Graphe de 1 000 vidéos en moins de 2 s | **Tenu** le 2026-12-11 par le lot B : API 281 ms, dessin 1,1 s au plus (`docs/specs/graphe-bibliotheque.md`). |
 | Aucune entité classée dans un type absent des quatre types de Sténo | Tenu par construction : les types restent ceux du relevé (`entities.py`), le lot n'en ajoute aucun. |
 
 ## Reste de la phase 2
 
-- `/library/graph` et la vue en graphe ;
+- ~~`/library/graph` et la vue en graphe~~ : livrés par le lot B (`docs/specs/graphe-bibliotheque.md`) ;
 - notes de la vidéo et « Ajouter à la note » ;
 - fiche d'entité en page complète (passages, chat limité à ses vidéos) ;
 - « Chercher plus de connexions » ;
