@@ -16,6 +16,7 @@ const nav = [
   { href: "/actions", label: "Actions", icon: "check" as const },
   { href: "/series", label: "Séries", icon: "series" as const },
   { href: "/entities", label: "Personnes et dates", icon: "people" as const },
+  { href: "/graph", label: "Graphe", icon: "graph" as const },
   { href: "/templates", label: "Templates", icon: "template" as const },
   { href: "/models", label: "Modèles", icon: "chip" as const },
 ];

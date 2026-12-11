@@ -26,5 +26,6 @@ export default function RelatedVideos({ videoId, refreshKey }: { videoId: string
         <span className="field-hint"> · {formatDuration(video.duration_seconds).replace(/^00:/, "")} · {new Date(video.created_at).toLocaleDateString("fr-FR")}</span>
         <div className="related-reasons">{video.reasons.map(reason => <span key={reason.kind} className="pill">{reason.label}{reason.names.length ? ` : ${reason.names.join(", ")}` : ""}</span>)}</div>
       </li>)}</ul>}
+    {!!state.videos.length && <Link className="text-link related-graph-link" href={`/graph?center=${videoId}`}>Voir dans le graphe</Link>}
   </section>;
 }

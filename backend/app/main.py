@@ -3112,8 +3112,9 @@ def whisper_benchmark_result(request_id: str):
 from .routes import access as access_routes  # noqa: E402
 from .routes import actions as actions_routes  # noqa: E402
 from .routes import clips as clips_routes  # noqa: E402
+from .routes import graph as graph_routes  # noqa: E402
 from .routes import quality as quality_routes  # noqa: E402
 from .routes import series as series_routes  # noqa: E402
 
-for _module in (actions_routes, clips_routes, series_routes, quality_routes, access_routes):
+for _module in (actions_routes, clips_routes, series_routes, quality_routes, access_routes, graph_routes):
     app.include_router(_module.router)

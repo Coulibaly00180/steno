@@ -212,3 +212,108 @@ def reasons(link: VideoLink, names: dict[int, tuple[str, str]]) -> list[dict]:
     if link.same_series:
         found.append({"kind": "series", "label": "Même série", "names": []})
     return found
+
+
+# --- library graph (feuille de route n° 4, phase 2, lot B) ---------------------------------------------
+
+REASON_KINDS = (*LINKED_KINDS, "topic", "series")
+GRAPH_DEFAULT_NODES = 1000
+GRAPH_MAX_NODES = 2000
+GRAPH_LINKS_PER_VIDEO = 5
+
+
+@dataclass
+class Edge:
+    source: str
+    target: str
+    score: float
+    reasons: set[str]
+
+
+def link_kinds(shared: list[int], topic_score: float, same_series: bool, kinds: dict[int, str]) -> set[str]:
+    """Why two videos are linked, as kinds only: the types of the entities they share, the topic, the series."""
+    found = {kinds[entity_id] for entity_id in shared if entity_id in kinds}
+    if topic_score >= TOPIC_REASON_MIN:
+        found.add("topic")
+    if same_series:
+        found.add("series")
+    return found
+
+
+def graph_edges(rows, kinds: dict[int, str], allowed: set[str] | None = None,
+                per_video: int = GRAPH_LINKS_PER_VIDEO) -> list[Edge]:
+    """The links as an undirected graph, readable on a large library.
+
+    rows: (video_id, other_id, score, topic_score, same_series, shared JSON), both directions.
+    `allowed`: keep a link only if one of its reasons is in it. Each video keeps its `per_video`
+    best links; a link stays when it is among the best of either end.
+    """
+    best: dict[tuple[str, str], Edge] = {}
+    for video_id, other_id, score, topic_score, same_series, shared in rows:
+        if video_id == other_id:
+            continue
+        source, target = sorted((video_id, other_id))
+        reasons = link_kinds(json.loads(shared or "[]"), topic_score, same_series, kinds)
+        edge = best.get((source, target))
+        if edge is None:
+            best[(source, target)] = Edge(source, target, score, reasons)
+        else:
+            # Both directions were computed at different times: the best score, every reason.
+            edge.score = max(edge.score, score)
+            edge.reasons |= reasons
+    candidates = [edge for edge in best.values() if allowed is None or edge.reasons & allowed]
+    by_video: dict[str, list[Edge]] = {}
+    for edge in candidates:
+        by_video.setdefault(edge.source, []).append(edge)
+        by_video.setdefault(edge.target, []).append(edge)
+    kept: set[tuple[str, str]] = set()
+    for edges in by_video.values():
+        edges.sort(key=lambda edge: (-edge.score, edge.source, edge.target))
+        kept.update((edge.source, edge.target) for edge in edges[:per_video])
+    return sorted((best[key] for key in kept), key=lambda edge: (-edge.score, edge.source, edge.target))
+
+
+def distances(edges: list[Edge], center: str, depth: int) -> dict[str, int]:
+    """The videos within `depth` links of `center`, with their distance (breadth first)."""
+    neighbours: dict[str, set[str]] = {}
+    for edge in edges:
+        neighbours.setdefault(edge.source, set()).add(edge.target)
+        neighbours.setdefault(edge.target, set()).add(edge.source)
+    found = {center: 0}
+    frontier = [center]
+    for step in range(1, depth + 1):
+        following = []
+        for video_id in frontier:
+            for other in sorted(neighbours.get(video_id, ())):
+                if other not in found:
+                    found[other] = step
+                    following.append(other)
+        frontier = following
+    return found
+
+
+def select_graph(video_ids: list[str], edges: list[Edge], limit: int, center: str | None = None,
+                 depth: int = 2) -> tuple[list[str], list[Edge], dict[str, int] | None, int]:
+    """The videos and links to draw, at most `limit` videos.
+
+    video_ids: the videos matching the filters, most recent first. Around a video: those within
+    `depth` links, nearest first. Otherwise: the most linked first (an isolated video is dropped
+    before a linked one). Returns the videos, their links, the distances (around a video) and
+    how many videos matched before the limit.
+    """
+    known = set(video_ids)
+    edges = [edge for edge in edges if edge.source in known and edge.target in known]
+    degree: dict[str, int] = {}
+    for edge in edges:
+        degree[edge.source] = degree.get(edge.source, 0) + 1
+        degree[edge.target] = degree.get(edge.target, 0) + 1
+    recency = {video_id: index for index, video_id in enumerate(video_ids)}
+    reached = None
+    if center is not None:
+        reached = distances(edges, center, depth)
+        ordered = sorted(reached, key=lambda video_id: (reached[video_id], -degree.get(video_id, 0), recency.get(video_id, 0)))
+    else:
+        ordered = sorted(video_ids, key=lambda video_id: (-degree.get(video_id, 0), recency[video_id]))
+    kept = ordered[:limit]
+    chosen = set(kept)
+    return kept, [edge for edge in edges if edge.source in chosen and edge.target in chosen], reached, len(ordered)

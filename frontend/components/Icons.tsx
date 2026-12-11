@@ -1,6 +1,6 @@
 import type { ReactNode, SVGProps } from "react";
 
-type IconName = "home" | "library" | "template" | "system" | "settings" | "shield" | "sun" | "moon" | "upload" | "video" | "audio" | "close" | "chevron" | "arrow" | "more" | "download" | "trash" | "retry" | "chat" | "edit" | "sparkle" | "search" | "tag" | "mic" | "link" | "pause" | "stop" | "people" | "thumbUp" | "thumbDown" | "chip" | "check" | "mail" | "scissors" | "series" | "lock" | "gauge";
+type IconName = "home" | "library" | "template" | "system" | "settings" | "shield" | "sun" | "moon" | "upload" | "video" | "audio" | "close" | "chevron" | "arrow" | "more" | "download" | "trash" | "retry" | "chat" | "edit" | "sparkle" | "search" | "tag" | "mic" | "link" | "pause" | "stop" | "people" | "thumbUp" | "thumbDown" | "chip" | "check" | "mail" | "scissors" | "series" | "lock" | "gauge" | "graph";
 
 export function Icon({ name, size = 17, ...props }: SVGProps<SVGSVGElement> & { name: IconName; size?: number }) {
   const paths: Record<IconName, ReactNode> = {
@@ -37,6 +37,7 @@ export function Icon({ name, size = 17, ...props }: SVGProps<SVGSVGElement> & { 
     mail: <><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></>,
     scissors: <><circle cx="6" cy="6.5" r="2.7"/><circle cx="6" cy="17.5" r="2.7"/><path d="M8.3 8 20 18M8.3 16 20 6"/></>,
     series: <><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M8 2.5v3M16 2.5v3M7.5 13h2M11 13h2M14.5 13h2M7.5 16.5h2"/></>,
+    graph: <><circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="M8.4 6.6l7.2 1M7 8.3l1.4 7.3M16.3 9.9l-5.6 6.4"/></>,
     lock: <><rect x="4.5" y="10.5" width="15" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></>,
     gauge: <><path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5.5"/><path d="M6.5 17h1M16.5 17h1M12 9v1"/></>,
     sparkle: <path d="M12 3.5 13.8 9 19.5 10.8 13.8 12.6 12 18.5 10.2 12.6 4.5 10.8 10.2 9Z"/>,
